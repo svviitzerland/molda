@@ -51,6 +51,7 @@ impl State {
     }
 
     fn say(&mut self, line: &str) {
+        let line = crate::runner::vault::hide(line);
         self.send("log", &json!({ "line": line }));
     }
 
@@ -408,6 +409,24 @@ fn api(stream: &mut TcpStream, request: Request, state: Shared) -> Result<(), St
                         br#"{"error":"make a plan first"}"#,
                     );
                 }
+                if let Some(why) = s.map.blocked.first() {
+                    let body = json!({ "error": why });
+                    return reply(
+                        stream,
+                        "409 Conflict",
+                        "application/json",
+                        body.to_string().as_bytes(),
+                    );
+                }
+                // A look at what is there is not a plan anybody agreed to.
+                if !s.map.planned {
+                    return reply(
+                        stream,
+                        "400 Bad Request",
+                        "application/json",
+                        br#"{"error":"make a plan first"}"#,
+                    );
+                }
                 // Every box that would be destroyed needs its own yes.
                 let missing: Vec<String> = s
                     .map
@@ -492,11 +511,11 @@ fn work(state: Shared, what: &'static str) {
             }
         }
         "apply" => {
-            let (planned, agreed) = match state.lock() {
-                Ok(s) => (s.planned.clone(), s.approved.clone()),
-                Err(_) => (None, Vec::new()),
+            let (planned, agreed, shown) = match state.lock() {
+                Ok(s) => (s.planned.clone(), s.approved.clone(), s.map.clone()),
+                Err(_) => return,
             };
-            let result = engine::apply(&project, planned.as_ref(), &agreed, &mut log);
+            let result = engine::apply(&project, planned.as_ref(), &shown, &agreed, &mut log);
             // Whatever happened, show what is there now.
             let (map, _) = engine::read(&project, false, &mut log);
             if let Ok(mut s) = state.lock() {

@@ -6,18 +6,69 @@
 //! state, because a state has no references.
 
 use crate::model::{Change, Copy, Kind, Map, Node};
-use crate::redact::safe_address;
 use serde_json::Value;
+
+/// The machines a person can log in to, on the clouds Molda knows by name.
+const SERVERS: [&str; 31] = [
+    "alicloud_instance",
+    "aws_instance",
+    "aws_lightsail_instance",
+    "aws_spot_instance_request",
+    "azurerm_linux_virtual_machine",
+    "azurerm_virtual_machine",
+    "azurerm_windows_virtual_machine",
+    "digitalocean_droplet",
+    "equinix_metal_device",
+    "exoscale_compute_instance",
+    "google_compute_instance",
+    "google_compute_instance_from_template",
+    "hcloud_server",
+    "huaweicloud_compute_instance",
+    "libvirt_domain",
+    "linode_instance",
+    "oci_core_instance",
+    "openstack_compute_instance_v2",
+    "ovh_cloud_project_instance",
+    "ovh_dedicated_server",
+    "ovh_vps",
+    "proxmox_virtual_environment_container",
+    "proxmox_virtual_environment_vm",
+    "scaleway_baremetal_server",
+    "scaleway_instance_server",
+    "tencentcloud_instance",
+    "upcloud_server",
+    "vsphere_virtual_machine",
+    "vultr_bare_metal_server",
+    "vultr_instance",
+    "yandex_compute_instance",
+];
 
 /// What a resource type is, worked out from the type alone and never the name.
 pub fn kind_of(ty: &str) -> Kind {
     let t = ty.to_ascii_lowercase();
+    if SERVERS.contains(&t.as_str()) {
+        return Kind::Server;
+    }
     let has = |s: &str| t.contains(s);
+    let ends = |list: &[&str]| list.iter().any(|s| t.ends_with(s));
     // Databases first, because `aws_db_instance` also ends in `_instance`.
     if has("db_instance")
         || has("rds")
         || has("sql_database_instance")
         || has("sql_instance")
+        || has("mssql")
+        || has("mongodb")
+        || has("alloydb")
+        || has("bigtable")
+        || has("memorystore")
+        || has("memcache")
+        || (has("sql") && ends(&["_server", "_managed_instance"]))
+        || ends(&[
+            "_rdb_instance",
+            "_db_system",
+            "_autonomous_database",
+            "_managed_database",
+        ])
         || has("database_cluster")
         || has("database_instance")
         || has("elasticache")
@@ -44,24 +95,13 @@ pub fn kind_of(ty: &str) -> Kind {
         || has("_lb")
         || has("_alb")
         || has("_elb")
+        || has("nodebalancer")
         || has("target_group")
         || has("cloudfront_distribution")
         || has("api_gateway")
         || has("ingress")
     {
         return Kind::Proxy;
-    }
-    if has("_instance")
-        || has("virtual_machine")
-        || has("droplet")
-        || has("_server")
-        || has("compute_engine")
-        || has("_container")
-        || has("_vm")
-        || has("linode")
-        || has("_node")
-    {
-        return Kind::Server;
     }
     if has("bucket")
         || has("_volume")
@@ -77,6 +117,17 @@ pub fn kind_of(ty: &str) -> Kind {
         || has("subnet")
         || has("security_group")
         || has("firewall")
+        || has("secgroup")
+        || has("_vcn")
+        || has("floating_ip")
+        || has("reserved_ip")
+        || has("elastic_ip")
+        || ends(&[
+            "_public_ip",
+            "_instance_ip",
+            "_primary_ip",
+            "_compute_address",
+        ])
         || has("_network")
         || has("route_table")
         || has("_nat")
@@ -85,6 +136,20 @@ pub fn kind_of(ty: &str) -> Kind {
         || has("_acl")
     {
         return Kind::Network;
+    }
+    if ends(&[
+        "_instance",
+        "_virtual_machine",
+        "_droplet",
+        "_server",
+        "_container",
+        "_vm",
+        "_node",
+        "_node_group",
+        "_node_pool",
+    ]) || has("compute_engine")
+    {
+        return Kind::Server;
     }
     Kind::Other
 }
@@ -125,31 +190,116 @@ fn short_name(values: Option<&Value>, name: &str) -> String {
     name.to_string()
 }
 
+/// Where the clouds keep the address of a server. What the whole world can
+/// reach comes first, and a way into a list is written with slashes.
+const ADDRESSES: [&str; 30] = [
+    "public_ip",
+    "ipv4_address",
+    "public_ip_address",
+    // Google
+    "network_interface/0/access_config/0/nat_ip",
+    // Yandex
+    "network_interface/0/nat_ip_address",
+    // Scaleway
+    "public_ips/0/address",
+    "ipv4/0/address",
+    // Vultr
+    "main_ip",
+    // Equinix
+    "access_public_ipv4",
+    "public_dns",
+    // OpenStack, and what is built on it
+    "access_ip_v4",
+    // vSphere
+    "default_ip_address",
+    "ip_address",
+    // OVH
+    "addresses",
+    "ip",
+    "private_ip",
+    "private_ip_address",
+    "primary_ip_address",
+    "network_interface/0/network_ip",
+    "network_interface/0/ip_address",
+    "network/0/fixed_ip_v4",
+    "private_ips/0/address",
+    "internal_ip",
+    // Proxmox
+    "ipv4_addresses",
+    "ipv4",
+    "private_dns",
+    "fqdn",
+    "ipv6_address",
+    "access_ip_v6",
+    "v6_main_ip",
+];
+
 /// The address Ansible would connect to, when the plan already knows it.
 fn connect_address(values: Option<&Value>, sensitive: Option<&Value>) -> Option<String> {
     let values = values?;
-    for key in [
-        "public_ip",
-        "ipv4_address",
-        "public_dns",
-        "private_ip",
-        "private_dns",
-        "ip_address",
-        "fqdn",
-        "ipv6_address",
-    ] {
-        if let Some(Value::String(s)) = values.get(key) {
-            if s.is_empty() {
-                continue;
+    // UpCloud lists every card, and says which one is the public one.
+    let public = values
+        .get("network_interface")
+        .and_then(Value::as_array)
+        .and_then(|l| l.iter().position(|c| c["type"] == "public"))
+        .map(|n| format!("network_interface/{n}/ip_address"));
+    public
+        .iter()
+        .map(String::as_str)
+        .chain(ADDRESSES)
+        .find_map(|path| {
+            let (mut at, mut hidden) = (values, sensitive);
+            for step in path.split('/') {
+                // Never take an address out of something marked sensitive.
+                let list = step.parse::<usize>().ok();
+                if hidden == Some(&Value::Bool(true)) {
+                    return None;
+                }
+                at = list.map_or_else(|| at.get(step), |n| at.get(n))?;
+                hidden = hidden.and_then(|h| list.map_or_else(|| h.get(step), |n| h.get(n)));
             }
-            // Never take an address out of something marked sensitive.
-            if !safe_address(sensitive, key) {
-                continue;
+            if hidden.is_some_and(any_hidden) {
+                return None;
             }
-            return Some(s.clone());
+            match at {
+                Value::String(s) if !s.is_empty() => Some(s.clone()),
+                Value::Array(_) | Value::Object(_) => first_address(at),
+                _ => None,
+            }
+        })
+}
+
+fn any_hidden(shape: &Value) -> bool {
+    match shape {
+        Value::Bool(yes) => *yes,
+        Value::Array(list) => list.iter().any(any_hidden),
+        Value::Object(map) => map.values().any(any_hidden),
+        _ => false,
+    }
+}
+
+/// The first address in a heap of them that leads anywhere.
+fn first_address(heap: &Value) -> Option<String> {
+    fn all(heap: &Value, out: &mut Vec<std::net::IpAddr>) {
+        match heap {
+            Value::String(s) => out.extend(
+                s.split('/')
+                    .next()
+                    .and_then(|s| s.parse::<std::net::IpAddr>().ok()),
+            ),
+            Value::Array(list) => list.iter().for_each(|v| all(v, out)),
+            Value::Object(map) => map.values().for_each(|v| all(v, out)),
+            _ => {}
         }
     }
-    None
+    let mut out = Vec::new();
+    all(heap, &mut out);
+    out.retain(|ip| match ip {
+        std::net::IpAddr::V4(ip) => !ip.is_loopback() && !ip.is_link_local(),
+        std::net::IpAddr::V6(ip) => !ip.is_loopback() && ip.segments()[0] & 0xffc0 != 0xfe80,
+    });
+    out.sort_by_key(std::net::IpAddr::is_ipv6);
+    out.first().map(ToString::to_string)
 }
 
 fn provider_short(provider_name: Option<&str>) -> String {
@@ -195,6 +345,7 @@ fn nodes_from_values(root: &Value, map: &mut Map) {
             name: short_name(values, block),
             address: connect_address(values, sensitive),
             at: address.to_string(),
+            change: Change::None,
         };
         // With nothing better to go on, a copy is known by its own index.
         if copy.name == block && address.ends_with(']') {
@@ -485,8 +636,34 @@ pub fn read_plan(json: &Value, map: &mut Map) {
             }
             let destroys = change.needs_consent();
             let mut fresh = false;
+            // A copy that is only being destroyed may be in no list at all.
+            let missing = || Copy {
+                name: short_name(
+                    c.pointer("/change/before"),
+                    address.rsplit('.').next().unwrap_or(address),
+                ),
+                address: connect_address(
+                    c.pointer("/change/before"),
+                    c.pointer("/change/before_sensitive"),
+                ),
+                at: address.to_string(),
+                change,
+            };
             if let Some(node) = map.node_mut(&id) {
                 node.change = node.change.or_stronger(change);
+                if let Some(copy) = node.copies.iter_mut().find(|c| c.at == address) {
+                    copy.change = change;
+                    // A change that may move a server hides its address, and it
+                    // is still where it was when the servers are asked.
+                    if change == Change::Update && copy.address.is_none() {
+                        copy.address = connect_address(
+                            c.pointer("/change/before"),
+                            c.pointer("/change/before_sensitive"),
+                        );
+                    }
+                } else {
+                    node.copies.push(missing());
+                }
             } else {
                 fresh = true;
                 // A resource that is only being destroyed may be missing from
@@ -509,6 +686,7 @@ pub fn read_plan(json: &Value, map: &mut Map) {
                     c.pointer("/change/before"),
                     c.pointer("/change/before_sensitive"),
                 );
+                node.copies.push(missing());
                 map.nodes.push(node);
             }
             if fresh {
@@ -578,10 +756,97 @@ mod tests {
     }
 
     #[test]
+    fn what_hangs_on_a_server_is_not_a_server() {
+        for (ty, kind) in [
+            ("aws_iam_instance_profile", Kind::Other),
+            ("google_compute_instance", Kind::Server),
+            ("google_compute_firewall", Kind::Network),
+            ("google_compute_address", Kind::Network),
+            ("google_alloydb_instance", Kind::Database),
+            ("azurerm_linux_virtual_machine", Kind::Server),
+            ("azurerm_mssql_server", Kind::Database),
+            ("azurerm_public_ip", Kind::Network),
+            ("hcloud_server", Kind::Server),
+            ("hcloud_server_network", Kind::Network),
+            ("linode_firewall", Kind::Network),
+            ("linode_nodebalancer", Kind::Proxy),
+            ("linode_volume", Kind::Storage),
+            ("scaleway_rdb_instance", Kind::Database),
+            ("scaleway_instance_ip", Kind::Network),
+            ("openstack_networking_secgroup_v2", Kind::Network),
+            ("oci_core_vcn", Kind::Network),
+        ] {
+            assert_eq!(kind_of(ty), kind, "{ty}");
+        }
+    }
+
+    #[test]
+    fn finds_the_address_on_every_cloud() {
+        let at = |v: Value| connect_address(Some(&v), None);
+        let want = Some("203.0.113.7".to_string());
+        for v in [
+            serde_json::json!({"network_interface": [{"network_ip": "10.0.0.2", "access_config": [{"nat_ip": "203.0.113.7"}]}]}),
+            serde_json::json!({"network_interface": [{"ip_address": "10.0.0.2", "nat_ip_address": "203.0.113.7"}]}),
+            serde_json::json!({"network_interface": [{"type": "utility", "ip_address": "10.0.0.2"}, {"type": "public", "ip_address": "203.0.113.7"}]}),
+            serde_json::json!({"public_ip_address": "203.0.113.7", "private_ip_address": "10.0.0.2"}),
+            serde_json::json!({"main_ip": "203.0.113.7", "internal_ip": ""}),
+            serde_json::json!({"public_ips": [{"address": "203.0.113.7"}], "private_ips": [{"address": "10.0.0.2"}]}),
+            serde_json::json!({"ipv4_addresses": [["127.0.0.1"], ["203.0.113.7"]]}),
+            serde_json::json!({"ipv4": {"eth0": "203.0.113.7/24"}}),
+            serde_json::json!({"addresses": [{"ip": "2001:db8::1", "version": 6}, {"ip": "203.0.113.7", "version": 4}]}),
+        ] {
+            assert_eq!(at(v.clone()), want, "{v}");
+        }
+        assert_eq!(
+            at(serde_json::json!({"network_interface": [{"network_ip": "10.0.0.2", "access_config": []}]})).as_deref(),
+            Some("10.0.0.2")
+        );
+        let v = serde_json::json!({"public_ips": [{"address": "203.0.113.7"}]});
+        assert_eq!(
+            connect_address(
+                Some(&v),
+                Some(&serde_json::json!({"public_ips": [{"address": true}]}))
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn reads_the_actions_of_a_change() {
         assert_eq!(change_of(&["create"]), Change::Create);
         assert_eq!(change_of(&["delete", "create"]), Change::Replace);
         assert_eq!(change_of(&["create", "delete"]), Change::Replace);
         assert_eq!(change_of(&["no-op"]), Change::None);
+    }
+
+    #[test]
+    fn a_yes_names_the_server_that_goes_and_not_its_block() {
+        let one = |n: u32, action: &str| {
+            serde_json::json!({"address": format!("aws_instance.web[{n}]"), "mode": "managed", "type": "aws_instance", "name": "web",
+                "change": {"actions": [action], "before": {"tags": {"Name": format!("web-{n}")}}}})
+        };
+        let read = |changes: Vec<Value>| {
+            let list: Vec<Value> = (0..2).map(|n| serde_json::json!({"address": format!("aws_instance.web[{n}]"), "mode": "managed",
+                "type": "aws_instance", "name": "web", "values": {"tags": {"Name": format!("web-{n}")}}})).collect();
+            let mut map = Map::default();
+            read_plan(
+                &serde_json::json!({"prior_state": {"values": {"root_module": {"resources": list}}}, "resource_changes": changes}),
+                &mut map,
+            );
+            map.finish();
+            map.locks
+                .iter()
+                .map(|l| (l.id.clone(), l.name.clone()))
+                .collect::<Vec<_>>()
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            read(vec![one(0, "no-op"), one(1, "delete")]),
+            [pair("aws_instance.web[1]", "web-1")]
+        );
+        assert_eq!(
+            read(vec![one(0, "delete"), one(1, "delete")]),
+            [pair("aws_instance.web", "all 2 of web")]
+        );
     }
 }

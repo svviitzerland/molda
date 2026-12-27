@@ -182,6 +182,20 @@ fn run(
     env: &[(&str, &str)],
     log: Log,
 ) -> Result<String, String> {
+    match run_out(program, args, dir, env, log)? {
+        (out, None) => Ok(out),
+        (_, Some(why)) => Err(why),
+    }
+}
+
+/// The same, with what it said kept when it fails, next to why it failed.
+fn run_out(
+    program: &Path,
+    args: &[&str],
+    dir: &Path,
+    env: &[(&str, &str)],
+    log: Log,
+) -> Result<(String, Option<String>), String> {
     let shown = args
         .iter()
         .map(|a| a.to_string())
@@ -213,10 +227,13 @@ fn run(
     });
 
     let mut out = String::new();
+    let mut json = false;
     if let Some(stdout) = child.stdout.take() {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             // JSON comes back in one piece, so only speak for plain output.
-            if !line.starts_with('{') && !line.starts_with('[') && !line.is_empty() {
+            // Ansible spreads it over many lines, with every variable in it.
+            json |= line == "{";
+            if !json && !line.starts_with('{') && !line.starts_with('[') && !line.is_empty() {
                 log(&crate::redact::line(&line));
             }
             out.push_str(&line);
@@ -229,7 +246,7 @@ fn run(
         log(&crate::redact::line(line));
     }
     if !status.success() {
-        return Err(format!(
+        let why = format!(
             "{} stopped with {}. {}",
             program
                 .file_name()
@@ -240,9 +257,10 @@ fn run(
                 .map(|c| c.to_string())
                 .unwrap_or_else(|| "a signal".into()),
             errors.lines().next_back().unwrap_or("")
-        ));
+        );
+        return Ok((out, Some(why)));
     }
-    Ok(out)
+    Ok((out, None))
 }
 
 fn parse(text: &str, what: &str) -> Result<Value, String> {
@@ -360,70 +378,75 @@ fn configure(
         return (hosts, check);
     };
     let has_ansible = project.tools.inventory.is_some() && project.tools.playbook.is_some();
-    let mine = match project.which {
-        Which::Ansible => false,
-        Which::Molda => true,
-        Which::Auto => true,
-    };
 
-    if mine {
-        match runner::inventory::read(list) {
-            Ok(inv) => {
-                hosts = runner::hosts_for_map(&inv);
-                for w in &inv.warnings {
+    if project.which != Which::Ansible {
+        // All of it or none of it. Half a playbook is worse than no playbook.
+        let gaps = match ask(project, list, plan, map, log) {
+            Ok((hosts, got)) => {
+                for w in &got.check.warnings {
                     map.warn(w.clone());
                 }
-                if !plan {
-                    return (hosts, check);
-                }
-                let Some(book) = &project.playbook else {
-                    return (hosts, check);
-                };
-                match runner::playbook::read(book) {
-                    Ok(plays) => {
-                        log("Molda is asking the servers itself.");
-                        check = runner::plan(&plays, &inv);
-                        for w in &check.warnings {
-                            map.warn(w.clone());
-                        }
-                        return (hosts, check);
+                if got.refused.is_empty() {
+                    for stop in got.stops {
+                        map.block(format!("The playbook would not get to its end. {stop}"));
                     }
-                    Err(e) => {
-                        if project.which == Which::Molda || !has_ansible {
-                            map.warn(format!("Molda could not read the playbook. {e}"));
-                            return (hosts, check);
-                        }
-                        map.warn(format!(
-                            "Molda could not read the playbook, so Ansible was asked instead. {e}"
-                        ));
-                        hosts.clear();
-                    }
+                    return (hosts, got.check);
                 }
-            }
-            Err(e) => {
                 if project.which == Which::Molda || !has_ansible {
-                    map.warn(e);
-                    return (hosts, check);
+                    for gap in got.refused {
+                        map.block(gap);
+                    }
+                    return (hosts, got.check);
                 }
-                map.warn(format!("{e} Ansible was asked instead."));
+                got.refused
             }
-        }
+            Err(why) if project.which == Which::Molda || !has_ansible => {
+                map.block(why);
+                return (hosts, check);
+            }
+            Err(why) => vec![why],
+        };
+        let more = gaps.len().saturating_sub(3);
+        map.warn(format!(
+            "Molda does not do all of this playbook (yet), so Ansible does all of it. {}{}",
+            gaps.iter().take(3).cloned().collect::<Vec<_>>().join(" "),
+            if more > 0 {
+                format!(" And {more} more.")
+            } else {
+                String::new()
+            }
+        ));
     }
 
+    map.by_ansible = true;
     let (Some(tool), Some(book_tool)) = (&project.tools.inventory, &project.tools.playbook) else {
         map.warn("Ansible is not installed, so its hosts are missing.".to_string());
         return (hosts, check);
     };
     let inv = list.display().to_string();
+    let mut lent = Vec::new();
+    let handed = match Handed::new(false) {
+        Ok(handed) => handed,
+        Err(e) => {
+            map.block(e);
+            return (hosts, check);
+        }
+    };
     match run(
         tool,
-        &["-i", &inv, "--list"],
+        &with(&["-i", &inv, "--list"], &handed),
         &project.dir,
         &[("ANSIBLE_NOCOLOR", "1")],
         log,
     ) {
         Ok(text) => match parse(&text, "inventory") {
-            Ok(json) => hosts = ansible::read_inventory(&json),
+            Ok(json) => {
+                hosts = ansible::read_inventory(&json);
+                map.unborn = link::unborn(map, &hosts);
+                leave_out(map, &hosts);
+                lent = link::lent(map, &hosts, known);
+                map.lent = lent.iter().map(|(n, _)| n.clone()).collect();
+            }
             Err(e) => map.warn(e),
         },
         Err(e) => map.warn(e),
@@ -431,29 +454,128 @@ fn configure(
     if plan {
         if let Some(book) = &project.playbook {
             let book = book.display().to_string();
-            match run(
-                book_tool,
-                &[&book, "-i", &inv, "--check", "--diff"],
-                &project.dir,
-                &ansible_env(),
-                log,
-            ) {
-                Ok(text) => match parse(&text, "check") {
-                    Ok(json) => {
+            let mut args = vec![book.as_str(), "-i", &inv, "--check", "--diff"];
+            // The file has to stay until Ansible is done with it.
+            let extra = if lent.is_empty() {
+                None
+            } else {
+                Extra::write(&lent).map_err(|e| map.warn(e)).ok()
+            };
+            let extra_path = extra.as_ref().map(|e| e.0.display().to_string());
+            if let Some(path) = &extra_path {
+                args.extend(["-i", path]);
+            }
+            let limit = limit(map);
+            let handed = Handed::new(true).map_err(|e| map.warn(e)).ok();
+            args.extend(handed.iter().flat_map(|h| &h.args).map(String::as_str));
+            if let Some(limit) = &limit {
+                args.extend(["--limit", limit]);
+            }
+            match run_out(book_tool, &args, &project.dir, &ansible_env(), log) {
+                // A check run that stops half way has still seen the first half.
+                Ok((text, stopped)) => match (parse(&text, "check"), stopped) {
+                    (Ok(json), stopped) => {
                         check = ansible::read_check(&json);
                         for w in &check.warnings {
                             map.warn(w.clone());
                         }
+                        if stopped.is_some() {
+                            map.warn("The check run did not get to its end, so the steps after that are missing here. Some playbooks can not be checked before their first run.");
+                        }
                     }
-                    Err(e) => map.warn(e),
+                    (Err(_), Some(why)) => map.warn(format!("The check run did not finish. {why}")),
+                    (Err(e), None) => map.warn(e),
                 },
-                // A check run that fails is normal on a server that is not
-                // there yet, so it is a note and not a stop.
                 Err(e) => map.warn(format!("The check run did not finish. {e}")),
             }
         }
     }
     (hosts, check)
+}
+
+/// Let Molda's own engine read the playbook and ask the servers.
+fn ask(
+    project: &Project,
+    list: &Path,
+    plan: bool,
+    map: &mut Map,
+    log: Log,
+) -> Result<(Vec<ansible::InventoryHost>, runner::Plan), String> {
+    let (Some(path), true) = (&project.playbook, plan) else {
+        let inv = runner::inventory::read(list, project.playbook.as_deref())
+            .map_err(|e| e.to_string())?;
+        for w in &inv.warnings {
+            map.warn(w.clone());
+        }
+        return Ok((runner::hosts_for_map(&inv), runner::Plan::default()));
+    };
+    let mut book = runner::Book::open(&project.dir, path, list).map_err(|e| e.to_string())?;
+    for w in &book.inv.warnings {
+        map.warn(w.clone());
+    }
+    let hosts = runner::hosts_for_map(&book.inv);
+    map.unborn = link::unborn(map, &hosts);
+    leave_out(map, &hosts);
+    book.inv.without(&map.leaving);
+    let lent = link::lent(map, &hosts, known);
+    map.lent = lent.iter().map(|(n, _)| n.clone()).collect();
+    place(&mut book, lent);
+    log("Molda is asking the servers itself.");
+    let fresh = runner::Fresh {
+        unborn: map.unborn.clone(),
+        born: Vec::new(),
+    };
+    Ok((hosts, runner::plan(&book, &fresh, log)))
+}
+
+/// Note the hosts that go with their server, and say so once.
+fn leave_out(map: &mut Map, hosts: &[ansible::InventoryHost]) {
+    map.leaving = link::leaving(map, hosts);
+    if !map.leaving.is_empty() {
+        map.warn(format!(
+            "{} will be destroyed, so the playbook leaves it out. Take it out of the inventory too.",
+            map.leaving.join(", ")
+        ));
+    }
+}
+
+/// How Ansible is told to leave hosts out.
+fn limit(map: &Map) -> Option<String> {
+    (!map.leaving.is_empty()).then(|| format!("all:!{}", map.leaving.join(":!")))
+}
+
+/// Tell the book where its hosts are.
+fn place(book: &mut runner::Book, at: Vec<(String, String)>) {
+    for (name, address) in at {
+        if let Some(host) = book.inv.hosts.iter_mut().find(|h| h.name == name) {
+            host.vars
+                .insert("ansible_host".into(), Value::String(address));
+        }
+    }
+}
+
+/// Whether ssh can find a host by its name, through its own settings or DNS.
+fn known(name: &str) -> bool {
+    use std::net::ToSocketAddrs;
+    if name.starts_with('-') {
+        return true;
+    }
+    let settings = Command::new("ssh")
+        .args(["-G", name])
+        .stdin(Stdio::null())
+        .output();
+    let elsewhere = settings.is_ok_and(|o| {
+        String::from_utf8_lossy(&o.stdout).lines().any(|l| {
+            l.strip_prefix("hostname ")
+                .is_some_and(|h| !h.eq_ignore_ascii_case(name))
+                || l.starts_with("proxyjump ")
+                || l.starts_with("proxycommand ")
+        })
+    });
+    elsewhere
+        || (name, 22u16)
+            .to_socket_addrs()
+            .is_ok_and(|mut a| a.next().is_some())
 }
 
 /// Build the map out of saved JSON instead of running anything. This is how the
@@ -490,15 +612,24 @@ pub fn read_saved(
     map
 }
 
-/// Terraform first, then Ansible, with every line going to `log`.
+/// Terraform first, then the servers, with every line going to `log`.
 ///
-/// This is the only function in Molda that changes anything.
+/// `shown` is the map a person looked at when they said yes. This is the only
+/// function in Molda that changes anything.
 pub fn apply(
     project: &Project,
     planned: Option<&Planned>,
+    shown: &Map,
     agreed: &[String],
     log: Log,
 ) -> Result<(), String> {
+    if let Some(why) = shown.blocked.first() {
+        if let Some(planned) = planned {
+            planned.forget();
+        }
+        return Err(format!("Nothing was started. {why}"));
+    }
+
     // Terraform only when there is a plan. A folder with nothing but a
     // playbook in it still has work to do.
     if let Some(planned) = planned {
@@ -525,46 +656,251 @@ pub fn apply(
         result?;
     }
 
-    let (Some(book), Some(list)) = (&project.playbook, &project.inventory) else {
+    let (Some(path), Some(list)) = (&project.playbook, &project.inventory) else {
         log("Done.");
         return Ok(());
     };
 
     // The servers come second, because now they exist and have addresses.
-    let mine = match project.which {
-        Which::Ansible => false,
-        Which::Molda => true,
-        Which::Auto => {
-            runner::playbook::read(book).is_ok() && runner::inventory::read(list).is_ok()
+    if shown.by_ansible {
+        let tool = project
+            .tools
+            .playbook
+            .as_ref()
+            .ok_or("Ansible is not installed any more.")?;
+        let mut args = vec![
+            path.display().to_string(),
+            "-i".into(),
+            list.display().to_string(),
+            "--diff".into(),
+        ];
+        let mut extra = None;
+        if let Some(limit) = limit(shown) {
+            args.extend(["--limit".into(), limit]);
         }
-    };
-    if mine {
-        log("Now the servers, configured by Molda itself.");
-        let (plays, inv) = runner::look(book, list)?;
-        // They were locked as `task:<host>:<name>`, and the runner knows them
-        // by their own name.
-        let names: Vec<String> = agreed
-            .iter()
-            .filter_map(|id| id.strip_prefix("task:"))
-            .filter_map(|rest| rest.split_once(':'))
-            .map(|(_, name)| name.to_string())
-            .collect();
-        runner::apply(&plays, &inv, &names, log)?;
-    } else if let Some(tool) = &project.tools.playbook {
-        log("Now Ansible, on the servers Terraform just finished.");
+        if !shown.unborn.is_empty() || !shown.lent.is_empty() {
+            let json = match &project.tools.inventory {
+                Some(tool) => parse(
+                    &run(
+                        tool,
+                        &with(
+                            &["-i", &list.display().to_string(), "--list"],
+                            &Handed::new(false)?,
+                        ),
+                        &project.dir,
+                        &[("ANSIBLE_NOCOLOR", "1")],
+                        log,
+                    )?,
+                    "inventory",
+                )?,
+                None => Value::Null,
+            };
+            let hosts = ansible::read_inventory(&json);
+            let new = addresses(project, shown, &hosts, log)?;
+            let file = Extra::write(&new)?;
+            args.extend(["-i".into(), file.0.display().to_string()]);
+            extra = Some(file);
+            for name in &shown.unborn {
+                let address = new
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, a)| a.clone())
+                    .or_else(|| hosts.iter().find(|h| h.name == *name)?.address.clone())
+                    .unwrap_or_else(|| name.clone());
+                log(&format!("Waiting for {name} to answer."));
+                listening(&address)?;
+            }
+        }
+        log("Now Ansible, on the servers.");
+        let handed = Handed::new(true)?;
+        args.extend(handed.args.iter().cloned());
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
         run(
             tool,
-            &[
-                &book.display().to_string(),
-                "-i",
-                &list.display().to_string(),
-                "--diff",
-            ],
+            &args,
             &project.dir,
             &[("ANSIBLE_FORCE_COLOR", "0"), ("ANSIBLE_NOCOLOR", "1")],
             log,
         )?;
+        drop(extra);
+    } else {
+        // Read again, because Terraform may have written the inventory.
+        let mut book = runner::Book::open(&project.dir, path, list).map_err(|e| e.to_string())?;
+        book.inv.without(&shown.leaving);
+        if !shown.unborn.is_empty() || !shown.lent.is_empty() {
+            let hosts = runner::hosts_for_map(&book.inv);
+            let at = addresses(project, shown, &hosts, log)?;
+            place(&mut book, at);
+        }
+        if !shown.unborn.is_empty() {
+            runner::wait(&book, &shown.unborn, log).map_err(|e| e.to_string())?;
+        }
+        log("Now the servers, configured by Molda itself.");
+        let fresh = runner::Fresh {
+            unborn: Vec::new(),
+            born: shown.unborn.clone(),
+        };
+        runner::apply(&book, &fresh, agreed, log).map_err(|e| e.to_string())?;
     }
     log("Done.");
     Ok(())
+}
+
+/// The passwords a person gave to Molda, for as long as Ansible needs them.
+/// Each stands in a file nobody else can read, which goes right after.
+struct Handed {
+    args: Vec<String>,
+    _files: Vec<Extra>,
+}
+
+fn with<'a>(args: &[&'a str], handed: &'a Handed) -> Vec<&'a str> {
+    args.iter()
+        .copied()
+        .chain(handed.args.iter().map(String::as_str))
+        .collect()
+}
+
+impl Handed {
+    fn new(play: bool) -> Result<Handed, String> {
+        use runner::vault;
+        let (mut args, mut files) = (Vec::new(), Vec::new());
+        for file in vault::files() {
+            args.extend(["--vault-password-file".into(), file.display().to_string()]);
+        }
+        for (option, secret) in vault::for_ansible() {
+            // `ansible-inventory` speaks to no server.
+            if !play && option != "--vault-password-file" {
+                continue;
+            }
+            let file = Extra::file(secret.show(), "pass")?;
+            args.extend([option.into(), file.0.display().to_string()]);
+            files.push(file);
+        }
+        Ok(Handed {
+            args,
+            _files: files,
+        })
+    }
+}
+
+/// Where the servers only Terraform can place are to be reached. An address in the
+/// inventory wins, unless it is the one the old server had.
+fn addresses(
+    project: &Project,
+    shown: &Map,
+    hosts: &[ansible::InventoryHost],
+    log: Log,
+) -> Result<Vec<(String, String)>, String> {
+    let engine = project
+        .tools
+        .engine
+        .as_ref()
+        .ok_or("No tofu or terraform to ask.")?;
+    let text = run(engine, &["show", "-json"], &project.engine_dir(), &[], log)?;
+    let mut now = Map::default();
+    terraform::read_state(&parse(&text, "state")?, &mut now);
+    let copies = || now.nodes.iter().flat_map(|n| &n.copies);
+
+    let mut out = Vec::new();
+    for name in shown.unborn.iter().chain(&shown.lent) {
+        let Some(host) = hosts.iter().find(|h| h.name == *name) else {
+            continue;
+        };
+        // By the name alone, because an old address says nothing any more.
+        let bare = ansible::InventoryHost {
+            address: None,
+            ..host.clone()
+        };
+        let old = link::copy(shown, &bare).or_else(|| link::copy(shown, host));
+        let stale = old.is_some_and(|c| c.address.is_some() && c.address == host.address);
+        if host.address.is_some() && !stale {
+            continue;
+        }
+        let new = old
+            .and_then(|o| copies().find(|c| c.at == o.at))
+            .and_then(|c| c.address.clone());
+        match new {
+            Some(address) => {
+                log(&format!("{name} is at {address}."));
+                out.push((name.clone(), address));
+            }
+            None if stale => {
+                return Err(format!(
+                    "{name} was made again, and Terraform does not say where it is now."
+                ));
+            }
+            None => log(&format!(
+                "Terraform does not say where {name} is, so its name is used."
+            )),
+        }
+    }
+    Ok(out)
+}
+
+/// A small inventory with the new addresses, for Ansible, which goes when it
+/// is no longer needed.
+struct Extra(PathBuf);
+
+impl Extra {
+    fn write(new: &[(String, String)]) -> Result<Extra, String> {
+        let plain = |t: &str| {
+            !t.is_empty()
+                && !t.starts_with('-')
+                && t.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c))
+        };
+        let mut body = String::new();
+        for (name, address) in new {
+            if !plain(name) || !plain(address) {
+                return Err(format!(
+                    "the address of {name} can not be handed to Ansible"
+                ));
+            }
+            body.push_str(&format!("{name} ansible_host={address}\n"));
+        }
+        Extra::file(&body, "ini")
+    }
+
+    fn file(body: &str, end: &str) -> Result<Extra, String> {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut chance = [0u8; 8];
+        getrandom::fill(&mut chance).map_err(|e| e.to_string())?;
+        let word: String = chance.iter().map(|b| format!("{b:02x}")).collect();
+        let path = std::env::temp_dir().join(format!("molda-{word}.{end}"));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| format!("A file for Ansible could not be written. {e}"))?;
+        file.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(Extra(path))
+    }
+}
+
+impl Drop for Extra {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Wait until something answers on the ssh port.
+fn listening(address: &str) -> Result<(), String> {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::{Duration, Instant};
+    let from = Instant::now();
+    while from.elapsed() < Duration::from_secs(300) {
+        let found = (address, 22u16)
+            .to_socket_addrs()
+            .ok()
+            .and_then(|mut a| a.next());
+        if found.is_some_and(|a| TcpStream::connect_timeout(&a, Duration::from_secs(5)).is_ok()) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    Err(format!(
+        "{address} did not answer on port 22 for five minutes."
+    ))
 }

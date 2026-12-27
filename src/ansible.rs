@@ -146,6 +146,10 @@ pub fn read_check(json: &Value) -> CheckResult {
                     .get("failed")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
+                let gone = result
+                    .get("unreachable")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let skipped = result
                     .get("skipped")
                     .and_then(Value::as_bool)
@@ -156,11 +160,25 @@ pub fn read_check(json: &Value) -> CheckResult {
                     .unwrap_or(false);
                 let censored = result.get("censored").is_some();
 
-                let (change, why) = if failed {
+                let (change, why) = if gone {
                     (
                         Change::Unknown,
-                        Some("the check run failed here".to_string()),
+                        Some("the server does not answer".to_string()),
                     )
+                } else if failed {
+                    // The rest of the steps on this host were never looked at.
+                    let said = result
+                        .get("msg")
+                        .and_then(Value::as_str)
+                        .and_then(|m| m.lines().find(|l| !l.trim().is_empty()));
+                    let why = match said {
+                        Some(said) if !censored => format!(
+                            "the check run stopped here. {}",
+                            crate::redact::line(said.trim())
+                        ),
+                        _ => "the check run stopped here".to_string(),
+                    };
+                    (Change::Unknown, Some(why))
                 } else if is_opaque(action) {
                     opaque += 1;
                     (
@@ -197,6 +215,7 @@ pub fn read_check(json: &Value) -> CheckResult {
                 };
 
                 let task = Task {
+                    lock: None,
                     name: name.clone(),
                     change,
                     why,

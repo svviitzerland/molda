@@ -226,6 +226,8 @@
   const plan = document.querySelector('[data-plan]');
   const approved = new Set();
 
+  const safe = text => String(text).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+
   const paint = () => {
     if (!map) return;
     document.querySelector('[data-folder]').textContent = map.folder;
@@ -247,7 +249,7 @@
     (map.locks || []).forEach(l => {
       const b = document.createElement('button');
       b.className = `lock${approved.has(l.id) ? ' said' : ''}`;
-      b.innerHTML = `<span>${l.name}</span> ${l.why}${approved.has(l.id) ? ' · agreed' : ' · press to agree'}`;
+      b.innerHTML = `<span>${safe(l.name)}</span> ${safe(l.why)}${approved.has(l.id) ? ' · agreed' : ' · press to agree'}`;
       b.addEventListener('click', async () => {
         const r = await fetch(api('/api/approve'), {
           method: 'POST',
@@ -263,12 +265,14 @@
     });
 
     const waiting = (map.locks || []).some(l => !approved.has(l.id));
-    apply.disabled = demo || !map.planned || waiting;
-    apply.title = demo ? 'The example cannot be run.' : waiting ? 'Agree to what will be destroyed first.' : '';
+    const shut = (map.blocked || []).length > 0;
+    apply.disabled = demo || !map.planned || waiting || shut;
+    apply.title = demo ? 'The example cannot be run.' : shut ? map.blocked[0] : waiting ? 'Agree to what will be destroyed first.' : '';
 
     const warn = document.querySelector('[data-warnings]');
-    warn.innerHTML = (map.warnings || []).map(w => `<p>${w.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</p>`).join('');
-    warn.hidden = !(map.warnings || []).length;
+    const lines = [...(map.blocked || []).map(w => `<p class="shut">Run is shut. ${safe(w)}</p>`), ...(map.warnings || []).map(w => `<p>${safe(w)}</p>`)];
+    warn.innerHTML = lines.join('');
+    warn.hidden = !lines.length;
   };
 
   /* ---------- the log ---------- */

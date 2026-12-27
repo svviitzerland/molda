@@ -147,7 +147,11 @@ body.busy .stage { opacity: 0.82; transition: opacity 0.2s; }
   .panel { position: static; width: auto; margin: 10px 16px 0; max-height: none; }
   main { flex-direction: column; }
   .where { display: none; }
+  .bar { flex-wrap: wrap; gap: 8px; padding: 12px 16px 6px; }
+  .right { margin-left: 0; flex-wrap: wrap; }
+  .pill { padding: 7px 13px; font-size: 13px; }
 }
+.shut { color: var(--amber); }
 @media (prefers-reduced-motion: reduce) {
   .box.gone { animation: none; }
 }

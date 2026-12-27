@@ -2,6 +2,7 @@
 
 use clap::{Parser, Subcommand};
 use molda::model::{Change, Map};
+use molda::runner::vault;
 use molda::{demo_map, engine, web};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -28,13 +29,77 @@ struct Cli {
     /// Who configures the servers. Molda itself, Ansible, or whichever can.
     #[arg(long, global = true, value_name = "WHO", default_value = "auto")]
     engine: engine::Which,
+    /// Ask for the password for ssh.
+    #[arg(short = 'k', long, global = true)]
+    ask_pass: bool,
+    /// Ask for the password for sudo.
+    #[arg(short = 'K', long, global = true)]
+    ask_become_pass: bool,
+    /// Ask for the password of Ansible Vault.
+    #[arg(long, global = true, alias = "ask-vault-password")]
+    ask_vault_pass: bool,
+    /// A file, or a program, that gives the password of Ansible Vault.
+    #[arg(long, global = true, value_name = "FILE", alias = "vault-pass-file")]
+    vault_password_file: Vec<PathBuf>,
+}
+
+/// Read a password from the terminal, without showing it. The shell does it,
+/// so that the terminal is put right again even when somebody stops it halfway.
+fn typed(what: &str) -> Result<String, String> {
+    use std::process::{Command, Stdio};
+    let tty = |write: bool| {
+        std::fs::OpenOptions::new()
+            .read(!write)
+            .write(write)
+            .open("/dev/tty")
+            .map(Stdio::from)
+            .map_err(|_| format!("There is no terminal to type the password for {what} in."))
+    };
+    // The echo goes off first. Whoever types fast would see it otherwise.
+    let said = Command::new("sh")
+        .args([
+            "-c",
+            "trap 'stty echo' EXIT; trap 'exit 130' INT TERM HUP; stty -echo || exit 1\nprintf 'Password for %s: ' \"$1\" >&2; IFS= read -r p; printf '\\n' >&2; printf '%s' \"$p\"",
+            "sh",
+            what,
+        ])
+        .stdin(tty(false)?)
+        .stderr(tty(true)?)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !said.status.success() {
+        return Err(format!("The password for {what} could not be asked."));
+    }
+    let line = String::from_utf8(said.stdout).map_err(|_| "That password is not plain text.")?;
+    if line.is_empty() {
+        return Err(format!("No password for {what} was given."));
+    }
+    Ok(line)
+}
+
+impl Cli {
+    fn passwords(&self) -> Result<(), String> {
+        if self.ask_pass {
+            vault::set_ssh(&typed("ssh")?);
+        }
+        if self.ask_become_pass {
+            vault::set_sudo(&typed("sudo")?);
+        }
+        if self.ask_vault_pass {
+            vault::add_typed_key(&typed("the vault")?);
+        }
+        for file in &self.vault_password_file {
+            vault::key_file(file).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Subcommand)]
 enum What {
     /// Work out what would change, and show it on the map.
     Plan,
-    /// Run what was agreed. Terraform first, then Ansible.
+    /// Run what was agreed. Terraform first, then the servers.
     Apply,
     /// Draw saved JSON instead of running anything. This is what a test and a
     /// CI job use, and it needs nothing installed.
@@ -66,6 +131,9 @@ fn main() {
         .dir
         .clone()
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    if let Err(e) = cli.passwords() {
+        std::process::exit(fail(&e));
+    }
     let code = run(&cli, dir);
     std::process::exit(code);
 }
@@ -167,6 +235,12 @@ fn run(cli: &Cli, dir: PathBuf) -> i32 {
                     return fail("There is nothing to run in this folder.");
                 }
             }
+            if !map.blocked.is_empty() {
+                if let Some(planned) = &planned {
+                    planned.forget();
+                }
+                return fail("Nothing was run, for the reasons above.");
+            }
             let Some(agreed) = agreed(&map) else {
                 if let Some(planned) = &planned {
                     planned.forget();
@@ -174,7 +248,7 @@ fn run(cli: &Cli, dir: PathBuf) -> i32 {
                 println!("Nothing was run.");
                 return 1;
             };
-            match engine::apply(&project, planned.as_ref(), &agreed, &mut speak(false)) {
+            match engine::apply(&project, planned.as_ref(), &map, &agreed, &mut speak(false)) {
                 Ok(()) => 0,
                 Err(e) => fail(&e),
             }
@@ -186,6 +260,7 @@ fn run(cli: &Cli, dir: PathBuf) -> i32 {
 /// output clean, because something else is reading it.
 fn speak(json: bool) -> impl FnMut(&str) {
     move |line: &str| {
+        let line = vault::hide(line);
         if json {
             eprintln!("{line}");
         } else {
@@ -239,6 +314,20 @@ fn tell(map: &Map) {
             " {mark} {:<28} {:<22}{hosts}{what}",
             node.name, node.resource_type
         );
+        for host in &node.hosts {
+            for task in host.tasks.iter().filter(|t| t.change != Change::None) {
+                let why = task
+                    .why
+                    .as_ref()
+                    .map_or(String::new(), |w| format!("   {w}"));
+                println!(
+                    "      {} · {}   {}{why}",
+                    host.name,
+                    task.name,
+                    task.change.word()
+                );
+            }
+        }
     }
     let s = &map.summary;
     println!();
@@ -259,6 +348,9 @@ fn tell(map: &Map) {
             s.hosts,
             if s.hosts == 1 { "host" } else { "hosts" }
         );
+    }
+    for why in &map.blocked {
+        println!("Run is shut. {why}");
     }
     for warning in &map.warnings {
         println!("{warning}");

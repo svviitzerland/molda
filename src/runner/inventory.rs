@@ -1,402 +1,635 @@
 //! Reading an inventory without Ansible, both the INI kind and the YAML kind,
 //! with `group_vars` and `host_vars` beside it.
 
-use super::vars::Known;
-use saphyr::{LoadableYamlNode, Yaml};
+use super::book::{named, yaml_files};
+use super::jinja::{Bad, text, unsupported, wrong};
+use super::yaml;
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
+
+type Vars = Map<String, Value>;
 
 /// A host of the inventory, with everything known about it.
 #[derive(Clone, Debug, Default)]
 pub struct Host {
     pub name: String,
+    /// Its groups, the widest first. `all` is left out.
     pub groups: Vec<String>,
-    pub vars: Known,
+    pub vars: Vars,
 }
 
 impl Host {
+    pub fn say(&self, key: &str) -> Option<String> {
+        self.vars.get(key).filter(|v| !v.is_null()).map(text)
+    }
+
     /// Where to knock. `ansible_host` first, then the name itself.
     pub fn address(&self) -> String {
-        super::vars::look(&self.vars, "ansible_host")
-            .or_else(|| super::vars::look(&self.vars, "ansible_ssh_host"))
+        self.say("ansible_host")
+            .or_else(|| self.say("ansible_ssh_host"))
             .unwrap_or_else(|| self.name.clone())
     }
+}
 
-    pub fn user(&self) -> Option<String> {
-        super::vars::look(&self.vars, "ansible_user")
-            .or_else(|| super::vars::look(&self.vars, "ansible_ssh_user"))
-    }
-
-    pub fn port(&self) -> Option<u16> {
-        super::vars::look(&self.vars, "ansible_port")?.parse().ok()
-    }
-
-    pub fn key(&self) -> Option<String> {
-        super::vars::look(&self.vars, "ansible_ssh_private_key_file")
-    }
-
-    /// Is this one of the hosts a play asked for.
-    pub fn in_pattern(&self, pattern: &str) -> bool {
-        pattern
-            .split(&[',', ':'][..])
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .any(|p| {
-                p == "all"
-                    || p == "*"
-                    || p.eq_ignore_ascii_case(&self.name)
-                    || self.groups.iter().any(|g| g.eq_ignore_ascii_case(p))
-            })
-    }
+#[derive(Clone, Debug, Default)]
+struct Group {
+    hosts: Vec<String>,
+    children: Vec<String>,
+    vars: Vars,
 }
 
 /// Everything an inventory holds.
 #[derive(Clone, Debug, Default)]
 pub struct Inventory {
     pub hosts: Vec<Host>,
-    /// Anything Molda had to leave out, said plainly.
+    /// Which hosts each group has, `all` and `ungrouped` among them.
+    pub groups: BTreeMap<String, Vec<String>>,
     pub warnings: Vec<String>,
 }
 
 impl Inventory {
-    fn host_mut(&mut self, name: &str) -> &mut Host {
-        if let Some(at) = self.hosts.iter().position(|h| h.name == name) {
-            return &mut self.hosts[at];
-        }
-        self.hosts.push(Host {
-            name: name.to_string(),
-            ..Host::default()
-        });
-        self.hosts.last_mut().expect("just pushed")
-    }
-
-    fn join(&mut self, name: &str, group: &str) {
-        if group == "all" || group == "ungrouped" {
-            return;
-        }
-        let host = self.host_mut(name);
-        if !host.groups.iter().any(|g| g == group) {
-            host.groups.push(group.to_string());
-        }
-    }
-
-    fn set(&mut self, name: &str, key: &str, value: &str) {
-        let host = self.host_mut(name);
-        match host.vars.iter_mut().find(|(k, _)| k == key) {
-            // What the host says itself wins over what its group says.
-            Some(_) => {}
-            None => host.vars.push((key.to_string(), value.to_string())),
+    /// Go on as if these hosts had never been written down.
+    pub fn without(&mut self, names: &[String]) {
+        self.hosts.retain(|h| !names.contains(&h.name));
+        for list in self.groups.values_mut() {
+            list.retain(|h| !names.contains(h));
         }
     }
 }
 
-/// `web-1 ansible_host=10.0.1.11 ansible_user=admin` becomes pairs.
-fn pairs(line: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    let mut rest = line.trim();
-    while let Some(at) = rest.find('=') {
-        let key = rest[..at]
-            .trim()
-            .rsplit(char::is_whitespace)
-            .next()
-            .unwrap_or("")
-            .to_string();
-        rest = &rest[at + 1..];
-        let value = if let Some(stripped) = rest.strip_prefix('"') {
-            let end = stripped.find('"').unwrap_or(stripped.len());
-            let value = stripped[..end].to_string();
-            rest = &stripped[(end + 1).min(stripped.len())..];
-            value
-        } else {
-            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            let value = rest[..end].to_string();
-            rest = &rest[end..];
-            value
+/// An inventory while it is still being put together.
+#[derive(Default)]
+struct Draft {
+    groups: BTreeMap<String, Group>,
+    /// In the order they were written, which is the order Ansible keeps.
+    hosts: Vec<(String, Vars)>,
+}
+
+impl Draft {
+    fn group(&mut self, name: &str) -> &mut Group {
+        self.groups.entry(name.to_string()).or_default()
+    }
+
+    fn host(&mut self, name: &str) -> &mut Vars {
+        let at = match self.hosts.iter().position(|(n, _)| n == name) {
+            Some(at) => at,
+            None => {
+                self.hosts.push((name.to_string(), Vars::new()));
+                self.hosts.len() - 1
+            }
         };
-        if !key.is_empty() {
-            out.push((key, value));
+        &mut self.hosts[at].1
+    }
+
+    fn join(&mut self, host: &str, group: &str) {
+        self.host(host);
+        let list = &mut self.group(group).hosts;
+        if !list.iter().any(|h| h == host) {
+            list.push(host.to_string());
         }
     }
-    out
+
+    /// Every host under a group, its children's too.
+    fn under(&self, group: &str, seen: &mut Vec<String>) -> Vec<String> {
+        if seen.iter().any(|g| g == group) {
+            return Vec::new();
+        }
+        seen.push(group.to_string());
+        let Some(body) = self.groups.get(group) else {
+            return Vec::new();
+        };
+        let mut out = body.hosts.clone();
+        for child in &body.children {
+            for host in self.under(child, seen) {
+                if !out.contains(&host) {
+                    out.push(host);
+                }
+            }
+        }
+        out
+    }
+
+    /// How far a group is from the top. The deepest says the last word.
+    fn depth(&self, group: &str, left: usize) -> usize {
+        if left == 0 {
+            return 0;
+        }
+        self.groups
+            .iter()
+            .filter(|(name, body)| {
+                name.as_str() != "all" && body.children.iter().any(|c| c == group)
+            })
+            .map(|(name, _)| self.depth(name, left - 1) + 1)
+            .max()
+            .unwrap_or(1)
+    }
+
+    fn done(mut self, folders: &[&Path]) -> Result<Inventory, Bad> {
+        for name in ["all", "ungrouped"] {
+            self.group(name);
+        }
+        let names: Vec<String> = self.groups.keys().cloned().collect();
+        let mut members = BTreeMap::new();
+        for name in &names {
+            members.insert(name.clone(), self.under(name, &mut Vec::new()));
+        }
+        let everyone: Vec<String> = self.hosts.iter().map(|(n, _)| n.clone()).collect();
+        let loose: Vec<String> = everyone
+            .iter()
+            .filter(|h| {
+                !members
+                    .iter()
+                    .any(|(g, list)| g != "all" && g != "ungrouped" && list.contains(h))
+            })
+            .cloned()
+            .collect();
+        members.insert("all".into(), everyone);
+        members.insert("ungrouped".into(), loose);
+
+        // What a file in `group_vars` says beats what the inventory says about
+        // the same group.
+        let mut order: Vec<(usize, i64, String)> = names
+            .iter()
+            .filter(|n| n.as_str() != "all")
+            .map(|n| {
+                let first = self.groups[n]
+                    .vars
+                    .get("ansible_group_priority")
+                    .and_then(|v| v.as_i64().or_else(|| v.as_str()?.parse().ok()))
+                    .unwrap_or(1);
+                (self.depth(n, 50), first, n.clone())
+            })
+            .collect();
+        order.sort();
+        order.insert(0, (0, 0, "all".into()));
+        let mut said: BTreeMap<String, Vars> = BTreeMap::new();
+        for (_, _, name) in &order {
+            let mut vars = self.groups[name].vars.clone();
+            for folder in folders {
+                vars.extend(load_vars(folder, "group_vars", name)?);
+            }
+            said.insert(name.clone(), vars);
+        }
+
+        let mut out = Inventory {
+            groups: members,
+            ..Inventory::default()
+        };
+        for (name, own) in &self.hosts {
+            let mut host = Host {
+                name: name.clone(),
+                ..Host::default()
+            };
+            for (_, _, group) in &order {
+                if group != "all" && !out.groups[group].contains(name) {
+                    continue;
+                }
+                host.vars.extend(said[group].clone());
+                if group != "all" && group != "ungrouped" {
+                    host.groups.push(group.clone());
+                }
+            }
+            host.vars.extend(own.clone());
+            for folder in folders {
+                host.vars.extend(load_vars(folder, "host_vars", name)?);
+            }
+            out.hosts.push(host);
+        }
+        Ok(out)
+    }
+}
+
+/// `web[01:03]` stands for three hosts.
+fn spread(name: &str) -> Result<Vec<String>, Bad> {
+    let (Some(open), Some(close)) = (name.find('['), name.find(']')) else {
+        return Ok(vec![name.to_string()]);
+    };
+    let (head, inner, tail) = (&name[..open], &name[open + 1..close], &name[close + 1..]);
+    let parts: Vec<&str> = inner.split(':').collect();
+    let step: usize = parts.get(2).map_or(Ok(1), |s| s.parse()).unwrap_or(0);
+    let bad = || wrong(format!("`{name}` is not a range Molda can read"));
+    let (Some(from), Some(to), true) = (parts.first(), parts.get(1), step > 0) else {
+        return bad();
+    };
+    let mut middle = Vec::new();
+    if let (Ok(a), Ok(b)) = (from.parse::<u32>(), to.parse::<u32>()) {
+        let wide = if from.starts_with('0') { from.len() } else { 0 };
+        if b < a || b - a > 10_000 {
+            return bad();
+        }
+        middle.extend((a..=b).step_by(step).map(|n| format!("{n:0wide$}")));
+    } else if let ([a], [b]) = (from.as_bytes(), to.as_bytes()) {
+        middle.extend((*a..=*b).step_by(step).map(|c| (c as char).to_string()));
+    } else {
+        return bad();
+    }
+    let mut out = Vec::new();
+    for tail in spread(tail)? {
+        out.extend(middle.iter().map(|m| format!("{head}{m}{tail}")));
+    }
+    Ok(out)
+}
+
+/// What a value in an INI inventory is, which Ansible reads as Python would.
+fn literal(raw: &str) -> Value {
+    let raw = raw.trim();
+    for q in ['"', '\''] {
+        if raw.len() >= 2 {
+            if let Some(inner) = raw.strip_prefix(q).and_then(|r| r.strip_suffix(q)) {
+                return Value::String(inner.to_string());
+            }
+        }
+    }
+    match raw {
+        "True" => return Value::Bool(true),
+        "False" => return Value::Bool(false),
+        "None" => return Value::Null,
+        _ => {}
+    }
+    let digits = raw.strip_prefix('-').unwrap_or(raw);
+    if !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && (digits == "0" || !digits.starts_with('0'))
+    {
+        if let Ok(n) = raw.parse::<i64>() {
+            return Value::Number(n.into());
+        }
+    }
+    if digits.contains('.') && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        if let Some(n) = raw.parse().ok().and_then(serde_json::Number::from_f64) {
+            return Value::Number(n);
+        }
+    }
+    if raw.starts_with(['[', '{']) {
+        // Lists and maps are written the same in Python and in YAML here.
+        if let Ok(v @ (Value::Array(_) | Value::Object(_))) = yaml::one(raw) {
+            return v;
+        }
+    }
+    Value::String(raw.to_string())
+}
+
+/// Words of a line, with quotes kept together and a comment cut off.
+fn words(line: &str) -> Result<Vec<String>, Bad> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut quote = None;
+    for c in line.chars() {
+        match c {
+            '#' if quote.is_none() && word.is_empty() => break,
+            '"' | '\'' if quote.is_none() => quote = Some(c),
+            c if quote == Some(c) => quote = None,
+            c if c.is_whitespace() && quote.is_none() => {
+                if !word.is_empty() {
+                    out.push(std::mem::take(&mut word));
+                }
+            }
+            c => word.push(c),
+        }
+    }
+    if quote.is_some() {
+        return wrong(format!("a quote is never closed in `{line}`"));
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    Ok(out)
 }
 
 /// The INI kind, which is still the one most people have.
-pub fn read_ini(text: &str) -> Inventory {
-    let mut inv = Inventory::default();
+fn read_ini(body: &str, draft: &mut Draft) -> Result<(), Bad> {
     let mut group = String::from("ungrouped");
     let mut kind = String::new();
-    for line in text.lines() {
-        let line = line.split('#').next().unwrap_or("").trim();
-        if line.is_empty() {
+    for line in body.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with(['#', ';']) {
             continue;
         }
-        if let Some(head) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            let (name, what) = head.split_once(':').unwrap_or((head, ""));
-            group = name.to_string();
-            kind = what.to_string();
-            continue;
+        if let Some(rest) = line.strip_prefix('[') {
+            let Some((head, after)) = rest.split_once(']') else {
+                return wrong(format!("`{line}` is not a line of an inventory"));
+            };
+            let after = after.trim();
+            if after.is_empty() || after.starts_with('#') {
+                let (name, what) = head.split_once(':').unwrap_or((head, ""));
+                if !matches!(what, "" | "vars" | "children") {
+                    return wrong(format!("`[{head}]` is not a part of an inventory"));
+                }
+                group = name.trim().to_string();
+                kind = what.to_string();
+                draft.group(&group);
+                continue;
+            }
         }
         match kind.as_str() {
-            // `[web:vars]` gives every host of the group the same value.
             "vars" => {
-                let group = group.clone();
-                for (key, value) in pairs(line) {
-                    let names: Vec<String> = inv
-                        .hosts
-                        .iter()
-                        .filter(|h| h.groups.contains(&group))
-                        .map(|h| h.name.clone())
-                        .collect();
-                    for name in names {
-                        inv.set(&name, &key, &value);
-                    }
-                }
+                let Some((key, value)) = line.split_once('=') else {
+                    return wrong(format!("`{line}` sets nothing"));
+                };
+                let value = literal(value.split(" #").next().unwrap_or(""));
+                draft
+                    .group(&group)
+                    .vars
+                    .insert(key.trim().to_string(), value);
             }
-            // `[web:children]` makes one group part of another.
             "children" => {
-                let child = line.split_whitespace().next().unwrap_or("").to_string();
-                let group = group.clone();
-                let names: Vec<String> = inv
-                    .hosts
-                    .iter()
-                    .filter(|h| h.groups.contains(&child))
-                    .map(|h| h.name.clone())
-                    .collect();
-                for name in names {
-                    inv.join(&name, &group);
-                }
+                let child = words(line)?.into_iter().next().unwrap_or_default();
+                draft.group(&child);
+                draft.group(&group).children.push(child);
             }
             _ => {
-                let name = line.split_whitespace().next().unwrap_or("").to_string();
-                if name.is_empty() {
-                    continue;
+                let mut words = words(line)?.into_iter();
+                let first = words.next().unwrap_or_default();
+                let mut vars = Vars::new();
+                for word in words {
+                    let Some((key, value)) = word.split_once('=') else {
+                        return wrong(format!("`{word}` in `{line}` sets nothing"));
+                    };
+                    vars.insert(key.to_string(), literal(value));
                 }
-                inv.join(&name, &group.clone());
-                for (key, value) in pairs(line) {
-                    inv.set(&name, &key, &value);
+                for name in spread(&first)? {
+                    let mut own = vars.clone();
+                    let name = match name.rsplit_once(':') {
+                        Some((host, port))
+                            if !host.contains(':') && port.parse::<u16>().is_ok() =>
+                        {
+                            own.entry("ansible_port").or_insert(literal(port));
+                            host.to_string()
+                        }
+                        _ => name,
+                    };
+                    draft.join(&name, &group);
+                    draft.host(&name).extend(own);
                 }
             }
         }
     }
-    inv
+    Ok(())
 }
 
-fn text_of(y: &Yaml<'_>) -> Option<String> {
-    match y {
-        Yaml::Value(scalar) => match scalar {
-            saphyr::Scalar::String(s) => Some(s.to_string()),
-            saphyr::Scalar::Integer(n) => Some(n.to_string()),
-            saphyr::Scalar::FloatingPoint(n) => Some(n.to_string()),
-            saphyr::Scalar::Boolean(b) => Some(if *b { "true".into() } else { "false".into() }),
-            saphyr::Scalar::Null => None,
-        },
-        _ => None,
-    }
-}
-
-fn get<'a>(map: &'a Yaml<'a>, key: &'a str) -> Option<&'a Yaml<'a>> {
-    map.as_mapping()?
-        .get(&Yaml::Value(saphyr::Scalar::String(key.into())))
-}
-
-fn walk_group(name: &str, body: &Yaml<'_>, inv: &mut Inventory, within: &[String]) {
-    let mut mine: Vec<String> = within.to_vec();
-    if name != "all" && name != "ungrouped" {
-        mine.push(name.to_string());
-    }
-    if let Some(hosts) = get(body, "hosts").and_then(|h| h.as_mapping()) {
-        for (host, vars) in hosts {
-            let Some(host) = text_of(host) else { continue };
-            for group in &mine {
-                inv.join(&host, group);
-            }
-            inv.host_mut(&host);
-            if let Some(vars) = vars.as_mapping() {
-                for (key, value) in vars {
-                    if let (Some(key), Some(value)) = (text_of(key), text_of(value)) {
-                        inv.set(&host, &key, &value);
+fn read_group(name: &str, body: &Value, draft: &mut Draft) -> Result<(), Bad> {
+    draft.group(name);
+    let body = match body {
+        Value::Null => return Ok(()),
+        Value::Object(map) => map,
+        _ => return wrong(format!("the group {name} is not a map")),
+    };
+    for (key, value) in body {
+        let inner = match value {
+            Value::Object(map) => map.clone(),
+            Value::Null => Map::new(),
+            _ => return wrong(format!("`{key}` of the group {name} is not a map")),
+        };
+        match key.as_str() {
+            "vars" => draft.group(name).vars.extend(inner),
+            "hosts" => {
+                for (host, vars) in inner {
+                    for host in spread(&host)? {
+                        draft.join(&host, name);
+                        if let Value::Object(vars) = &vars {
+                            draft.host(&host).extend(vars.clone());
+                        }
                     }
                 }
             }
+            "children" => {
+                for (child, body) in inner {
+                    read_group(&child, &body, draft)?;
+                    draft.group(name).children.push(child);
+                }
+            }
+            other => return wrong(format!("`{other}` is not a part of the group {name}")),
         }
     }
-    if let Some(children) = get(body, "children").and_then(|c| c.as_mapping()) {
-        for (child, body) in children {
-            if let Some(child) = text_of(child) {
-                walk_group(&child, body, inv, &mine);
+    Ok(())
+}
+
+fn read_yaml(body: &str, draft: &mut Draft) -> Result<(), Bad> {
+    match yaml::one(body)? {
+        Value::Null => Ok(()),
+        Value::Object(top) => top.iter().try_for_each(|(name, body)| {
+            if top.contains_key("plugin") {
+                return unsupported("an inventory that comes out of a plugin is not read (yet)");
             }
-        }
+            read_group(name, body, draft)
+        }),
+        _ => wrong("this inventory is not a map"),
     }
 }
 
-/// The YAML kind.
-pub fn read_yaml(text: &str) -> Result<Inventory, String> {
-    let docs = Yaml::load_from_str(text)
-        .map_err(|e| format!("this inventory is not YAML Molda can read. {e}"))?;
-    let mut inv = Inventory::default();
-    for doc in &docs {
-        let Some(top) = doc.as_mapping() else {
-            continue;
-        };
-        for (name, body) in top {
-            if let Some(name) = text_of(name) {
-                walk_group(&name, body, &mut inv, &[]);
-            }
-        }
+fn read_file(path: &Path, draft: &mut Draft) -> Result<(), Bad> {
+    let body = super::vault::read_text(path)
+        .map_err(|e| Bad::Wrong(format!("{} could not be read. {e}", path.display())))?;
+    if body.starts_with("#!") {
+        return unsupported(format!(
+            "{} is a program, and an inventory that is run is not read (yet)",
+            path.display()
+        ));
     }
-    Ok(inv)
+    let end = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let is_yaml = matches!(end, "yml" | "yaml" | "json")
+        // A file with no ending can be either kind.
+        || (end.is_empty() && body.lines().any(|l| l.trim_end() == "all:" || l.trim() == "---"));
+    if is_yaml {
+        read_yaml(&body, draft)
+    } else {
+        read_ini(&body, draft)
+    }
+    .map_err(|e| named(path, e))
 }
 
 /// Read whatever is at this path, and the `group_vars` and `host_vars` beside
-/// it, the way Ansible would.
-pub fn read(path: &Path) -> Result<Inventory, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("{} could not be read. {e}", path.display()))?;
-    let yaml = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e == "yml" || e == "yaml")
-        .unwrap_or(false);
-    let mut inv = if yaml {
-        read_yaml(&text)?
+/// it and beside the playbook, the way Ansible would.
+pub fn read(path: &Path, book: Option<&Path>) -> Result<Inventory, Bad> {
+    let mut draft = Draft::default();
+    let mut folders = Vec::new();
+    if path.is_dir() {
+        let mut files: Vec<_> = std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .filter(|p| {
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                !name.starts_with('.')
+                    && ![".cfg", ".orig", ".bak", ".retry", ".pyc", "~"]
+                        .iter()
+                        .any(|e| name.ends_with(e))
+            })
+            .collect();
+        files.sort();
+        for file in &files {
+            read_file(file, &mut draft)?;
+        }
+        folders.push(path);
     } else {
-        read_ini(&text)
-    };
-
-    let beside = path.parent().unwrap_or(Path::new("."));
-    // `group_vars/web.yml` first, then `host_vars/web-1.yml`, because the
-    // nearer a value is said to a host, the more it counts.
-    let groups: Vec<String> = {
-        let mut all: Vec<String> = inv.hosts.iter().flat_map(|h| h.groups.clone()).collect();
-        all.sort();
-        all.dedup();
-        all
-    };
-    for group in groups {
-        if let Some(found) = load_vars(beside, "group_vars", &group) {
-            let names: Vec<String> = inv
-                .hosts
-                .iter()
-                .filter(|h| h.groups.contains(&group))
-                .map(|h| h.name.clone())
-                .collect();
-            for name in names {
-                for (key, value) in &found {
-                    inv.set(&name, key, value);
-                }
-            }
+        read_file(path, &mut draft)?;
+        folders.push(path.parent().unwrap_or(Path::new(".")));
+    }
+    if let Some(dir) = book.and_then(Path::parent) {
+        if folders[0].canonicalize().ok() != dir.canonicalize().ok() {
+            folders.push(dir);
         }
     }
-    let names: Vec<String> = inv.hosts.iter().map(|h| h.name.clone()).collect();
-    for name in names {
-        if let Some(found) = load_vars(beside, "host_vars", &name) {
-            for (key, value) in found {
-                // Said about this one host, so it is put at the front.
-                let host = inv.host_mut(&name);
-                host.vars.retain(|(k, _)| *k != key);
-                host.vars.push((key, value));
-            }
-        }
-    }
-    inv.hosts.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(inv)
+    draft.done(&folders)
 }
 
-fn load_vars(beside: &Path, folder: &str, name: &str) -> Option<Known> {
-    for shape in [
-        format!("{name}.yml"),
-        format!("{name}.yaml"),
-        name.to_string(),
-    ] {
-        let path = beside.join(folder).join(&shape);
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
+fn load_vars(beside: &Path, folder: &str, name: &str) -> Result<Vars, Bad> {
+    let base = beside.join(folder);
+    let mut files = Vec::new();
+    let dir = base.join(name);
+    if dir.is_dir() {
+        files.extend(yaml_files(&dir));
+    } else if dir.is_file() {
+        files.push(dir);
+    }
+    for end in ["yml", "yaml", "json"] {
+        let path = base.join(format!("{name}.{end}"));
+        if path.is_file() {
+            files.push(path);
+        }
+    }
+    let mut out = Vars::new();
+    for file in files {
+        match super::vault::read_yaml(&file)? {
+            Value::Null => {}
+            Value::Object(map) => out.extend(map),
+            _ => return wrong(format!("{} is not a map", file.display())),
+        }
+    }
+    Ok(out)
+}
+
+fn fits(shape: &str, name: &str) -> bool {
+    match shape.split_once('*') {
+        None => shape == name,
+        Some((head, rest)) => name.strip_prefix(head).is_some_and(|name| {
+            (0..=name.len())
+                .filter(|i| name.is_char_boundary(*i))
+                .any(|i| fits(rest, &name[i..]))
+        }),
+    }
+}
+
+impl Inventory {
+    pub fn host(&self, name: &str) -> Option<&Host> {
+        self.hosts.iter().find(|h| h.name == name)
+    }
+
+    /// The hosts a play asked for, in the order of the inventory.
+    pub fn pick(&self, pattern: &str) -> Result<Vec<String>, Bad> {
+        let mut out: Vec<String> = Vec::new();
+        let parts: Vec<&str> = pattern
+            .split(|c| c == ',' || (c == ':' && !pattern.contains("::")))
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect();
+        let one = |part: &str| -> Result<Vec<String>, Bad> {
+            if part.starts_with('~') || part.contains(['[', '?']) {
+                return unsupported(format!("the pattern `{part}` for hosts is not read (yet)"));
+            }
+            let mut out = Vec::new();
+            for host in &self.hosts {
+                let in_group = self
+                    .groups
+                    .iter()
+                    .any(|(g, list)| fits(part, g) && list.contains(&host.name));
+                if in_group || fits(part, &host.name) {
+                    out.push(host.name.clone());
+                }
+            }
+            if out.is_empty() && matches!(part, "localhost" | "127.0.0.1") {
+                out.push("localhost".into());
+            }
+            Ok(out)
         };
-        let Ok(docs) = Yaml::load_from_str(&text) else {
-            continue;
-        };
-        let mut found = Known::new();
-        for doc in &docs {
-            if let Some(map) = doc.as_mapping() {
-                for (key, value) in map {
-                    if let (Some(key), Some(value)) = (text_of(key), text_of(value)) {
-                        found.push((key, value));
-                    }
+        // Ansible adds first, then keeps what is in both, then takes away.
+        for part in parts.iter().filter(|p| !p.starts_with(['!', '&'])) {
+            for name in one(part)? {
+                if !out.contains(&name) {
+                    out.push(name);
                 }
             }
         }
-        return Some(found);
+        for part in parts.iter().filter_map(|p| p.strip_prefix('&')) {
+            let keep = one(part)?;
+            out.retain(|h| keep.contains(h));
+        }
+        for part in parts.iter().filter_map(|p| p.strip_prefix('!')) {
+            let gone = one(part)?;
+            out.retain(|h| !gone.contains(h));
+        }
+        let place = |n: &String| self.hosts.iter().position(|h| h.name == *n);
+        out.sort_by_key(place);
+        Ok(out)
     }
-    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    fn ini(body: &str) -> Inventory {
+        let mut draft = Draft::default();
+        read_ini(body, &mut draft).expect("it reads");
+        draft.done(&[]).expect("it adds up")
+    }
 
     #[test]
     fn reads_the_ini_kind() {
-        let inv = read_ini(
-            "web-1 ansible_host=10.0.1.11 ansible_user=admin\n\n[web]\nweb-1\nweb-2 ansible_host=10.0.1.12\n\n[web:vars]\nport=8080\n\n[app:children]\nweb\n",
+        let inv = ini(
+            "web-1 ansible_host=10.0.1.11 ansible_user=admin\n\n[web]\nweb-1\nweb-2 ansible_host=10.0.1.12 note=\"a b\" # second\n\n[app:children]\nweb\n\n[web:vars]\nport=8080\non=True\nsay=yes\n\n[app:vars]\nport=1\nname=app\n",
         );
         assert_eq!(inv.hosts.len(), 2);
-        let one = inv
-            .hosts
-            .iter()
-            .find(|h| h.name == "web-1")
-            .expect("web-1 is there");
+        let one = inv.host("web-1").expect("web-1");
         assert_eq!(one.address(), "10.0.1.11");
-        assert_eq!(one.user().as_deref(), Some("admin"));
-        assert!(one.groups.iter().any(|g| g == "web"));
-        assert!(
-            one.groups.iter().any(|g| g == "app"),
-            "a child group makes its hosts part of the parent"
-        );
+        assert_eq!(one.groups, ["app", "web"]);
+        assert_eq!(one.vars["port"], json!(8080), "the nearer group wins");
+        assert_eq!(one.vars["name"], json!("app"));
+        assert_eq!(one.vars["on"], json!(true));
         assert_eq!(
-            super::super::vars::look(&one.vars, "port").as_deref(),
-            Some("8080")
+            one.vars["say"],
+            json!("yes"),
+            "Python does not call this true"
         );
-        let two = inv
-            .hosts
-            .iter()
-            .find(|h| h.name == "web-2")
-            .expect("web-2 is there");
-        assert_eq!(two.address(), "10.0.1.12");
+        assert_eq!(inv.host("web-2").expect("web-2").vars["note"], json!("a b"));
+    }
+
+    #[test]
+    fn a_range_is_many_hosts() {
+        let inv = ini("[web]\nweb[08:10].x\n[db]\ndb-[a:b]:2222\n");
+        let names: Vec<_> = inv.hosts.iter().map(|h| h.name.as_str()).collect();
+        assert_eq!(names, ["web08.x", "web09.x", "web10.x", "db-a", "db-b"]);
+        assert_eq!(inv.hosts[3].vars["ansible_port"], json!(2222));
     }
 
     #[test]
     fn reads_the_yaml_kind() {
-        let inv = read_yaml(
-            "all:\n  children:\n    web:\n      hosts:\n        web-1:\n          ansible_host: 10.0.1.11\n        web-2: {}\n",
+        let mut draft = Draft::default();
+        read_yaml(
+            "all:\n  vars: {a: 1}\n  children:\n    web:\n      vars: {a: 2}\n      hosts:\n        web-1: {ansible_host: 10.0.1.11}\n        web-2:\n",
+            &mut draft,
         )
-        .expect("it is yaml");
-        assert_eq!(inv.hosts.len(), 2);
-        let one = inv
-            .hosts
-            .iter()
-            .find(|h| h.name == "web-1")
-            .expect("web-1 is there");
-        assert_eq!(one.address(), "10.0.1.11");
-        assert_eq!(one.groups, vec!["web".to_string()]);
-        let two = inv
-            .hosts
-            .iter()
-            .find(|h| h.name == "web-2")
-            .expect("web-2 is there");
-        assert_eq!(
-            two.address(),
-            "web-2",
-            "with no address of its own, the name is the address"
-        );
+        .expect("it reads");
+        let inv = draft.done(&[]).expect("it adds up");
+        assert_eq!(inv.host("web-1").expect("web-1").address(), "10.0.1.11");
+        assert_eq!(inv.host("web-2").expect("web-2").address(), "web-2");
+        assert_eq!(inv.host("web-2").expect("web-2").vars["a"], json!(2));
     }
 
     #[test]
     fn knows_which_hosts_a_play_asked_for() {
-        let inv = read_ini("[web]\nweb-1\n[db]\ndb-1\n");
-        let web = inv.hosts.iter().find(|h| h.name == "web-1").expect("web-1");
-        assert!(web.in_pattern("all"));
-        assert!(web.in_pattern("web"));
-        assert!(web.in_pattern("web-1"));
-        assert!(web.in_pattern("web,db"));
-        assert!(!web.in_pattern("db"));
+        let inv = ini("[web]\nweb-1\nweb-2\n[db]\ndb-1\nweb-2\n");
+        let pick = |p: &str| inv.pick(p).expect(p);
+        assert_eq!(pick("all"), ["web-1", "web-2", "db-1"]);
+        assert_eq!(pick("web,db"), ["web-1", "web-2", "db-1"]);
+        assert_eq!(pick("web:&db"), ["web-2"]);
+        assert_eq!(pick("web:!db"), ["web-1"]);
+        assert_eq!(pick("*-1"), ["web-1", "db-1"]);
+        assert!(pick("nope").is_empty());
+        assert!(inv.pick("~web.*").is_err());
     }
 }

@@ -6,10 +6,10 @@ See it, plan it and change it on one live map. For Terraform and Ansible, writte
 
 Molda reads the folder you already have. Your cloud resources and the hosts of your inventory stand on one map together, tied to each other, which is the part no other tool does (yet).
 
-For the cloud half it runs the `tofu` or `terraform` you already use and reads the JSON it prints. For the servers it needs nothing installed. Molda reads your playbook and your inventory itself, asks each server over one ssh connection what is already true, and says what would change. Ansible is still there if you want it, and Molda falls back to it for a playbook it cannot read.
+For the cloud half it runs the `tofu` or `terraform` you already use and reads the JSON it prints. For the servers it needs nothing installed. Molda reads your playbook and your inventory itself, asks each server over one ssh connection what is already true, and says what would change. When a playbook asks for something Molda does not know (yet), Ansible does all of it if it is installed. Molda never runs half a playbook.
 
 > [!NOTE]
-> Molda is new. Reading, the map and configuring servers are done and tested, over ssh against a real Debian box. Running a Terraform change is written but has not been tried against a real cloud yet.
+> Molda is new. It has been run next to real Ansible on Ubuntu 24.04, Debian 12 and Amazon Linux 2023, with the nginx, docker, mysql and security roles of geerlingguy, and Molda found nothing left to do after Ansible. The docker and mysql roles do not work on Amazon Linux with Ansible either. Terraform has made real servers on AWS only. For 18 other clouds, Google, Azure, DigitalOcean and Hetzner among them, Molda was tested with what their real providers print, and no server was made there (yet). Try it on a server you can lose first.
 
 ## See it without a cloud account
 
@@ -31,17 +31,32 @@ Molda writes no HCL, speaks to no cloud and keeps no account. There is no server
 
 ## Configuring servers
 
-Molda has its own engine. It reads the playbooks and inventories you already have, in YAML or the INI kind, with `group_vars`, `host_vars` and roles. It knows `apt`, `dnf`, `yum`, `apk`, `pacman`, `zypper`, `package`, `service`, `systemd`, `file`, `copy`, `lineinfile`, `command` and `shell`.
+Molda has its own engine. It reads the playbooks and inventories you already have, with `group_vars`, `host_vars`, roles, templates, handlers, loops, conditions, `block` and `rescue`. It knows close to 60 modules for packages, services, files, users, mounts, cron, git, MySQL and more, and it opens Ansible Vault by itself.
 
-The difference is in how it answers. Ansible's check mode asks each module to pretend, one round trip per task. Molda asks the server what is actually there, every question for that host in a single round trip, and works the answer out at home. A plan for five tasks over ssh takes about a tenth of a second.
+The difference is in how it answers. Ansible's check mode asks each module to pretend, and needs Python on the server. Molda asks the server what is actually there with plain `sh`, and works the answer out at home.
 
-Nothing is guessed. A `when` it cannot work out, a `{{ value | filter }}`, a template, a module it does not know, a host with no package manager it recognises: each one says so on the map, and is left alone when the work runs. A task that takes a package or a file away needs its own yes, like a server that would be destroyed.
+- **All or nothing.** If one step can not be done by Molda, the whole playbook goes to Ansible, and the map says why. Without Ansible, nothing runs
+- **Checked again first.** Right before the work starts Molda asks every server once more, and stops if something would be removed that nobody agreed to
+- **From new server to ready server.** Terraform makes a server, Molda takes its address from Terraform, waits for ssh and configures it in the same run
+- **Gone is gone.** A server that is destroyed is left out of the playbook, and Molda tells you to take it out of the inventory
 
 ```sh
 molda plan --engine molda     # Molda's own engine, and nothing else
 molda plan --engine ansible   # the ansible that is installed
 molda plan --engine auto      # Molda where it can, Ansible where it cannot
 ```
+
+### Passwords
+
+A key and a `sudo` that asks for nothing need no extra words. For the rest, Molda takes the options and the variables Ansible has.
+
+```sh
+molda apply --ask-pass --ask-become-pass
+molda apply --ask-vault-pass
+molda apply --vault-password-file <your file>
+```
+
+A password never stands in a command, in a file on the server or in the log. A wrong one for `sudo` is tried once and not again, so no account gets locked.
 
 To draw saved JSON instead of running anything, which is what a CI job wants:
 
@@ -56,16 +71,16 @@ molda read --plan plan.json --inventory inventory.json
 - **Hosts tied to servers.** Matched on address first, then on name, and the map says which rule found each pair
 - **Nothing hidden.** A host your inventory has and Terraform does not stands apart instead of disappearing
 - **An honest check.** A `shell` or `command` task says "not known before it runs", never "no change"
-- **A separate yes for every destroy.** The Run button stays locked until each one is agreed, one at a time
-- **No Python on the server.** One ssh connection, one round trip of plain `sh`, nothing installed at the other end
+- **A separate yes for every loss.** A server, a package or a file that would go needs its own yes, by name, before Run opens
+- **No Python on the server.** One ssh connection and plain `sh`, with nothing installed at the other end
 
 ## What it does not do (yet)
 
-Drift, cost, Jinja templates, handlers, `block`, and the long tail of Ansible modules. For those, keep Ansible installed and Molda will hand the playbook over.
+Drift, cost, Windows, dumps and free queries in MySQL, and the long tail of Ansible modules. For those modules, keep Ansible installed and Molda will hand the playbook over.
 
 ## Secrets
 
-A plan and a state hold passwords in clear text. Molda never puts a value marked sensitive on the map, keeps secret-looking names out of its log, honours `no_log`, and deletes the plan file as soon as it has been used. The interface listens on `127.0.0.1` only, with a key that the first address carries once, and it refuses a request that comes from another page.
+A plan and a state hold passwords in clear text. Molda never puts a value marked sensitive on the map, keeps secret-looking names out of its log, honours `no_log`, hides whatever came out of a vault, and deletes the plan file as soon as it has been used. The interface listens on `127.0.0.1` only, with a key that the first address carries once, and it refuses a request that comes from another page.
 
 ## Building it
 

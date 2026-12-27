@@ -5,7 +5,7 @@
 //! nothing still appears, standing on its own.
 
 use crate::ansible::{CheckResult, InventoryHost};
-use crate::model::{Change, Host, Kind, Map, Node};
+use crate::model::{Change, Copy, Host, Kind, Map, Node};
 
 /// Boxes a host could sit on. A network or a bucket never runs a playbook.
 fn can_host(kind: Kind) -> bool {
@@ -81,30 +81,105 @@ fn how(host: &InventoryHost, node: &Node) -> Option<&'static str> {
     best
 }
 
+/// The best box is the one found by the most trusted rule.
+fn find(map: &Map, host: &InventoryHost) -> Option<(usize, &'static str)> {
+    let mut best: Option<(usize, &'static str)> = None;
+    for (i, node) in map.nodes.iter().enumerate() {
+        if !can_host(node.kind) {
+            continue;
+        }
+        let Some(reason) = how(host, node) else {
+            continue;
+        };
+        let rank = |r: &str| match r {
+            "the same address" => 0,
+            "the same name" => 1,
+            "the name of the resource" => 2,
+            _ => 3,
+        };
+        if best.is_none_or(|(_, had): (usize, &str)| rank(reason) < rank(had)) {
+            best = Some((i, reason));
+        }
+    }
+    best
+}
+
+/// The one server of a block a host lives on, if that can be said for sure.
+pub fn copy<'m>(map: &'m Map, host: &InventoryHost) -> Option<&'m Copy> {
+    let node = &map.nodes[find(map, host)?.0];
+    let same = |a: Option<&str>, b: Option<&str>| matches!((a, b), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b));
+    match node.copies.as_slice() {
+        [only] => Some(only),
+        many => many
+            .iter()
+            .find(|c| same(c.address.as_deref(), host.address.as_deref()))
+            .or_else(|| {
+                // Two copies with one name can not be told apart by it.
+                let mut named = many
+                    .iter()
+                    .filter(|c| c.name.eq_ignore_ascii_case(&host.name));
+                named.next().filter(|_| named.next().is_none())
+            }),
+    }
+}
+
+/// Hosts whose server is made, or made again, by this plan. A host that may
+/// live on a server that stays is never one of them.
+pub fn unborn(map: &Map, hosts: &[InventoryHost]) -> Vec<String> {
+    let new = |c: Change| matches!(c, Change::Create | Change::Replace);
+    hosts
+        .iter()
+        .filter(|h| match (copy(map, h), find(map, h)) {
+            (Some(copy), _) => new(copy.change),
+            (None, Some((i, _))) => {
+                let copies = &map.nodes[i].copies;
+                !copies.is_empty() && copies.iter().all(|c| new(c.change))
+            }
+            _ => false,
+        })
+        .map(|h| h.name.clone())
+        .collect()
+}
+
+/// Hosts whose server this plan destroys for good. Only the ones that are
+/// certain, because a host left out by mistake is a host not configured.
+pub fn leaving(map: &Map, hosts: &[InventoryHost]) -> Vec<String> {
+    hosts
+        .iter()
+        .filter(|h| copy(map, h).is_some_and(|c| c.change == Change::Delete))
+        .map(|h| h.name.clone())
+        .collect()
+}
+
+/// Hosts the inventory gives no address for, on a server that stays, with the
+/// address Terraform knows. A name that is `known` already is left alone.
+pub fn lent(
+    map: &Map,
+    hosts: &[InventoryHost],
+    known: impl Fn(&str) -> bool,
+) -> Vec<(String, String)> {
+    hosts
+        .iter()
+        .filter(|h| h.address.is_none() && !map.unborn.contains(&h.name))
+        .filter_map(|h| {
+            Some((
+                h.name.clone(),
+                copy(map, h)
+                    .filter(|c| c.change != Change::Delete)?
+                    .address
+                    .clone()?,
+            ))
+        })
+        .filter(|(name, _)| !known(name))
+        .collect()
+}
+
 /// Put every host on the map, next to its server where there is one.
 pub fn link(map: &mut Map, hosts: &[InventoryHost], check: &CheckResult) {
     let mut loose: Vec<&InventoryHost> = Vec::new();
 
     for host in hosts {
-        // The best box is the one found by the most trusted rule.
-        let mut best: Option<(usize, &'static str)> = None;
-        for (i, node) in map.nodes.iter().enumerate() {
-            if !can_host(node.kind) {
-                continue;
-            }
-            let Some(reason) = how(host, node) else {
-                continue;
-            };
-            let rank = |r: &str| match r {
-                "the same address" => 0,
-                "the same name" => 1,
-                "the name of the resource" => 2,
-                _ => 3,
-            };
-            if best.is_none_or(|(_, had): (usize, &str)| rank(reason) < rank(had)) {
-                best = Some((i, reason));
-            }
-        }
+        let best = find(map, host);
 
         let entry = Host {
             name: host.name.clone(),
@@ -248,5 +323,43 @@ mod tests {
                 .expect("note")
                 .contains("filled in after")
         );
+    }
+
+    #[test]
+    fn terraform_lends_an_address_only_where_none_is_known() {
+        let mut map = Map::default();
+        for (id, name, address) in [
+            ("aws_instance.a", "web-1", Some("10.0.1.4")),
+            ("aws_instance.b", "web-2", Some("10.0.1.5")),
+            ("aws_instance.c", "web-3", None),
+        ] {
+            let mut node = server(id, name, address);
+            node.copies = vec![Copy {
+                name: name.into(),
+                address: address.map(str::to_string),
+                at: id.into(),
+                change: Change::None,
+            }];
+            map.nodes.push(node);
+        }
+        let host = |name: &str, address: Option<&str>| InventoryHost {
+            name: name.into(),
+            groups: vec![],
+            address: address.map(str::to_string),
+        };
+        let hosts = [
+            host("web-1", None),
+            host("web-2", Some("10.9.9.9")),
+            host("web-3", None),
+            host("other", None),
+        ];
+        assert_eq!(
+            lent(&map, &hosts, |_| false),
+            [("web-1".to_string(), "10.0.1.4".to_string())]
+        );
+        assert!(lent(&map, &hosts, |name| name == "web-1").is_empty());
+        map.nodes[0].copies[0].change = Change::Delete;
+        assert!(lent(&map, &hosts, |_| false).is_empty());
+        assert_eq!(leaving(&map, &hosts), ["web-1"]);
     }
 }

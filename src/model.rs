@@ -96,6 +96,17 @@ pub struct Task {
     /// Why it is not known, when it is not known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// What it would take away, which a person has to agree to first.
+    #[serde(skip)]
+    pub lock: Option<TaskLock>,
+}
+
+/// The things a task takes away, each by name. A `*` means nobody can say
+/// before the run what it will be.
+#[derive(Clone, Debug, Default)]
+pub struct TaskLock {
+    pub id: String,
+    pub gone: Vec<String>,
 }
 
 /// A host of an Ansible inventory, once it has found its server.
@@ -120,6 +131,9 @@ pub struct Copy {
     /// certain to tell two copies apart.
     #[serde(skip)]
     pub at: String,
+    /// What happens to this one copy, which can differ from the block.
+    #[serde(skip)]
+    pub change: Change,
 }
 
 /// One box on the map.
@@ -214,6 +228,21 @@ pub struct Map {
     pub warnings: Vec<String>,
     /// True once a plan has been read, so the interface knows to show changes.
     pub planned: bool,
+    /// Why Run has to stay shut, when it has to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocked: Vec<String>,
+    /// The servers go through Ansible and not through Molda.
+    #[serde(skip)]
+    pub by_ansible: bool,
+    /// Hosts whose server the plan makes, so they can not be asked yet.
+    #[serde(skip)]
+    pub unborn: Vec<String>,
+    /// Hosts the inventory gives no address for, so Terraform's is used.
+    #[serde(skip)]
+    pub lent: Vec<String>,
+    /// Hosts whose server the plan destroys, so the playbook leaves them out.
+    #[serde(skip)]
+    pub leaving: Vec<String>,
 }
 
 impl Map {
@@ -238,6 +267,17 @@ impl Map {
 
     /// Counts and locks, worked out from the boxes. Call it last.
     pub fn finish(&mut self) {
+        // Nothing out of a vault gets onto the map.
+        use crate::runner::vault::hide;
+        for n in &mut self.nodes {
+            for t in n.hosts.iter_mut().flat_map(|h| &mut h.tasks) {
+                t.name = hide(&t.name);
+                t.why = t.why.as_deref().map(hide);
+            }
+        }
+        for line in self.warnings.iter_mut().chain(&mut self.blocked) {
+            *line = hide(line);
+        }
         let mut s = Summary::default();
         let mut locks = Vec::new();
         for n in &self.nodes {
@@ -249,15 +289,43 @@ impl Map {
                 _ => {}
             }
             if n.change.needs_consent() {
-                locks.push(Lock {
-                    id: n.id.clone(),
-                    name: n.name.clone(),
-                    why: if n.change == Change::Delete {
+                let why = |c: Change| {
+                    if c == Change::Delete {
                         "will be destroyed"
                     } else {
                         "made again, so it is destroyed first"
-                    },
-                });
+                    }
+                };
+                let going: Vec<&Copy> = n
+                    .copies
+                    .iter()
+                    .filter(|c| c.change.needs_consent())
+                    .collect();
+                if going.is_empty() || n.copies.len() < 2 {
+                    locks.push(Lock {
+                        id: n.id.clone(),
+                        name: n.name.clone(),
+                        why: why(n.change),
+                    });
+                } else if going.len() == n.copies.len()
+                    && going.iter().all(|c| c.change == n.change)
+                {
+                    // All of them, so one yes says it all.
+                    locks.push(Lock {
+                        id: n.id.clone(),
+                        name: format!("all {} of {}", going.len(), n.name),
+                        why: why(n.change),
+                    });
+                } else {
+                    // Some stay, so each one that goes is named.
+                    for c in going {
+                        locks.push(Lock {
+                            id: c.at.clone(),
+                            name: c.name.clone(),
+                            why: why(c.change),
+                        });
+                    }
+                }
             }
             for h in &n.hosts {
                 s.hosts += 1;
@@ -266,11 +334,23 @@ impl Map {
                 }
                 // A task that takes software or a file away is as serious as
                 // destroying a server, so it is agreed to the same way.
-                for t in h.tasks.iter().filter(|t| t.change.needs_consent()) {
+                // The agreement names every single thing, so it can not be
+                // stretched to something else later.
+                for t in &h.tasks {
+                    let (id, gone) = match &t.lock {
+                        Some(lock) => (lock.id.clone(), lock.gone.clone()),
+                        None if t.change.needs_consent() => (t.name.clone(), vec!["*".into()]),
+                        None => continue,
+                    };
+                    let unsure = gone.iter().any(|g| g == "*");
                     locks.push(Lock {
-                        id: format!("task:{}:{}", h.name, t.name),
+                        id: format!("task:{}", serde_json::json!([h.name, id, gone])),
                         name: format!("{} on {}", t.name, h.name),
-                        why: "takes something away",
+                        why: if unsure {
+                            "may take something away"
+                        } else {
+                            "takes something away"
+                        },
                     });
                 }
             }
@@ -279,6 +359,14 @@ impl Map {
         self.locks = locks;
         self.nodes
             .sort_by(|a, b| a.tier.cmp(&b.tier).then_with(|| a.name.cmp(&b.name)));
+    }
+
+    /// Something that has to be put right before anything may run.
+    pub fn block(&mut self, line: impl Into<String>) {
+        let line = line.into();
+        if !self.blocked.contains(&line) {
+            self.blocked.push(line);
+        }
     }
 
     pub fn warn(&mut self, line: impl Into<String>) {
