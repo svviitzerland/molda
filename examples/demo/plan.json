@@ -1,0 +1,564 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_vpc.main",
+          "mode": "managed",
+          "type": "aws_vpc",
+          "name": "main",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "id": "vpc-0a1b",
+            "cidr_block": "10.0.0.0/16",
+            "tags": {
+              "Name": "main"
+            }
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_subnet.public",
+          "mode": "managed",
+          "type": "aws_subnet",
+          "name": "public",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "id": "subnet-0c2d",
+            "cidr_block": "10.0.1.0/24",
+            "tags": {
+              "Name": "public"
+            }
+          },
+          "sensitive_values": {},
+          "depends_on": [
+            "aws_vpc.main"
+          ]
+        },
+        {
+          "address": "aws_lb.edge",
+          "mode": "managed",
+          "type": "aws_lb",
+          "name": "edge",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "id": "lb-01",
+            "name": "edge",
+            "dns_name": "edge-1234.eu-west-1.elb.amazonaws.com",
+            "idle_timeout": 120
+          },
+          "sensitive_values": {},
+          "depends_on": [
+            "aws_subnet.public"
+          ]
+        },
+        {
+          "address": "aws_instance.web[0]",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "id": "i-0aa1",
+            "instance_type": "t3.small",
+            "private_ip": "10.0.1.11",
+            "private_dns": "web-1.internal",
+            "tags": {
+              "Name": "web-1"
+            }
+          },
+          "sensitive_values": {},
+          "index": 0,
+          "depends_on": [
+            "aws_subnet.public"
+          ]
+        },
+        {
+          "address": "aws_instance.web[1]",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "instance_type": "t3.small",
+            "private_ip": null,
+            "private_dns": null,
+            "tags": {
+              "Name": "web-2"
+            }
+          },
+          "sensitive_values": {},
+          "index": 1,
+          "depends_on": [
+            "aws_subnet.public"
+          ]
+        },
+        {
+          "address": "aws_route53_record.site",
+          "mode": "managed",
+          "type": "aws_route53_record",
+          "name": "site",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "id": "rec-01",
+            "name": "example.com",
+            "type": "A"
+          },
+          "sensitive_values": {},
+          "depends_on": [
+            "aws_lb.edge"
+          ]
+        }
+      ]
+    }
+  },
+  "prior_state": {
+    "format_version": "1.0",
+    "terraform_version": "1.9.8",
+    "values": {
+      "root_module": {
+        "resources": [
+          {
+            "address": "aws_vpc.main",
+            "mode": "managed",
+            "type": "aws_vpc",
+            "name": "main",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 1,
+            "values": {
+              "id": "vpc-0a1b",
+              "cidr_block": "10.0.0.0/16",
+              "tags": {
+                "Name": "main"
+              }
+            },
+            "sensitive_values": {}
+          },
+          {
+            "address": "aws_subnet.public",
+            "mode": "managed",
+            "type": "aws_subnet",
+            "name": "public",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 1,
+            "values": {
+              "id": "subnet-0c2d",
+              "cidr_block": "10.0.1.0/24",
+              "tags": {
+                "Name": "public"
+              }
+            },
+            "sensitive_values": {},
+            "depends_on": [
+              "aws_vpc.main"
+            ]
+          },
+          {
+            "address": "aws_lb.edge",
+            "mode": "managed",
+            "type": "aws_lb",
+            "name": "edge",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 1,
+            "values": {
+              "id": "lb-01",
+              "name": "edge",
+              "dns_name": "edge-1234.eu-west-1.elb.amazonaws.com"
+            },
+            "sensitive_values": {},
+            "depends_on": [
+              "aws_subnet.public"
+            ]
+          },
+          {
+            "address": "aws_instance.web[0]",
+            "mode": "managed",
+            "type": "aws_instance",
+            "name": "web",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 1,
+            "values": {
+              "id": "i-0aa1",
+              "instance_type": "t3.small",
+              "private_ip": "10.0.1.11",
+              "private_dns": "web-1.internal",
+              "tags": {
+                "Name": "web-1"
+              }
+            },
+            "sensitive_values": {},
+            "index": 0,
+            "depends_on": [
+              "aws_subnet.public"
+            ]
+          },
+          {
+            "address": "aws_db_instance.main",
+            "mode": "managed",
+            "type": "aws_db_instance",
+            "name": "main",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 1,
+            "values": {
+              "id": "db-01",
+              "identifier": "database",
+              "instance_class": "db.t3.micro",
+              "address": "database.internal",
+              "password": "hunter2",
+              "tags": {
+                "Name": "database"
+              }
+            },
+            "sensitive_values": {
+              "password": true
+            },
+            "depends_on": [
+              "aws_subnet.public"
+            ]
+          },
+          {
+            "address": "aws_route53_record.site",
+            "mode": "managed",
+            "type": "aws_route53_record",
+            "name": "site",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 1,
+            "values": {
+              "id": "rec-01",
+              "name": "example.com",
+              "type": "A"
+            },
+            "sensitive_values": {},
+            "depends_on": [
+              "aws_lb.edge"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "aws_vpc.main",
+      "mode": "managed",
+      "type": "aws_vpc",
+      "name": "main",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "id": "vpc-0a1b",
+          "cidr_block": "10.0.0.0/16",
+          "tags": {
+            "Name": "main"
+          }
+        },
+        "after": {
+          "id": "vpc-0a1b",
+          "cidr_block": "10.0.0.0/16",
+          "tags": {
+            "Name": "main"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_subnet.public",
+      "mode": "managed",
+      "type": "aws_subnet",
+      "name": "public",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "id": "subnet-0c2d",
+          "cidr_block": "10.0.1.0/24",
+          "tags": {
+            "Name": "public"
+          }
+        },
+        "after": {
+          "id": "subnet-0c2d",
+          "cidr_block": "10.0.1.0/24",
+          "tags": {
+            "Name": "public"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_lb.edge",
+      "mode": "managed",
+      "type": "aws_lb",
+      "name": "edge",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "id": "lb-01",
+          "name": "edge",
+          "dns_name": "edge-1234.eu-west-1.elb.amazonaws.com"
+        },
+        "after": {
+          "id": "lb-01",
+          "name": "edge",
+          "dns_name": "edge-1234.eu-west-1.elb.amazonaws.com",
+          "idle_timeout": 120
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_instance.web[0]",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "web",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "id": "i-0aa1",
+          "instance_type": "t3.small",
+          "private_ip": "10.0.1.11",
+          "private_dns": "web-1.internal",
+          "tags": {
+            "Name": "web-1"
+          }
+        },
+        "after": {
+          "id": "i-0aa1",
+          "instance_type": "t3.small",
+          "private_ip": "10.0.1.11",
+          "private_dns": "web-1.internal",
+          "tags": {
+            "Name": "web-1"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "index": 0
+    },
+    {
+      "address": "aws_instance.web[1]",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "web",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "instance_type": "t3.small",
+          "private_ip": null,
+          "private_dns": null,
+          "tags": {
+            "Name": "web-2"
+          }
+        },
+        "after_unknown": {
+          "id": true,
+          "private_ip": true,
+          "private_dns": true
+        },
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "index": 1
+    },
+    {
+      "address": "aws_db_instance.main",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "main",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "id": "db-01",
+          "identifier": "database",
+          "instance_class": "db.t3.micro",
+          "address": "database.internal",
+          "password": "hunter2",
+          "tags": {
+            "Name": "database"
+          }
+        },
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {
+          "password": true
+        },
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_route53_record.site",
+      "mode": "managed",
+      "type": "aws_route53_record",
+      "name": "site",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "id": "rec-01",
+          "name": "example.com",
+          "type": "A"
+        },
+        "after": {
+          "id": "rec-01",
+          "name": "example.com",
+          "type": "A"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "configuration": {
+    "provider_config": {
+      "aws": {
+        "name": "aws",
+        "expressions": {
+          "region": {
+            "constant_value": "eu-west-1"
+          }
+        }
+      }
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_vpc.main",
+          "mode": "managed",
+          "type": "aws_vpc",
+          "name": "main",
+          "provider_config_key": "aws"
+        },
+        {
+          "address": "aws_subnet.public",
+          "mode": "managed",
+          "type": "aws_subnet",
+          "name": "public",
+          "provider_config_key": "aws",
+          "expressions": {
+            "vpc_id": {
+              "references": [
+                "aws_vpc.main.id",
+                "aws_vpc.main"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_lb.edge",
+          "mode": "managed",
+          "type": "aws_lb",
+          "name": "edge",
+          "provider_config_key": "aws",
+          "expressions": {
+            "subnets": {
+              "references": [
+                "aws_subnet.public.id",
+                "aws_subnet.public"
+              ]
+            },
+            "instances": {
+              "references": [
+                "aws_instance.web",
+                "aws_instance.web"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_instance.web",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "provider_config_key": "aws",
+          "expressions": {
+            "subnet_id": {
+              "references": [
+                "aws_subnet.public.id",
+                "aws_subnet.public"
+              ]
+            },
+            "user_data": {
+              "references": [
+                "aws_db_instance.main.address",
+                "aws_db_instance.main"
+              ]
+            }
+          },
+          "count_expression": {
+            "constant_value": 2
+          }
+        },
+        {
+          "address": "aws_db_instance.main",
+          "mode": "managed",
+          "type": "aws_db_instance",
+          "name": "main",
+          "provider_config_key": "aws",
+          "expressions": {
+            "db_subnet_group_name": {
+              "references": [
+                "aws_subnet.public.id",
+                "aws_subnet.public"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_route53_record.site",
+          "mode": "managed",
+          "type": "aws_route53_record",
+          "name": "site",
+          "provider_config_key": "aws",
+          "expressions": {
+            "records": {
+              "references": [
+                "aws_lb.edge.dns_name",
+                "aws_lb.edge"
+              ]
+            }
+          }
+        }
+      ],
+      "outputs": {}
+    }
+  }
+}

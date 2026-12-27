@@ -1,0 +1,103 @@
+{
+  "plays": [
+    {
+      "play": {
+        "name": "web servers"
+      },
+      "tasks": [
+        {
+          "task": {
+            "name": "remove nginx",
+            "action": "apt",
+            "id": "remove nginx"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": true,
+              "action": "apt"
+            },
+            "old-box": {
+              "changed": false,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "install nginr",
+            "action": "apt",
+            "id": "install nginr"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": true,
+              "action": "apt"
+            },
+            "old-box": {
+              "changed": true,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "write the site file",
+            "action": "template",
+            "id": "write the site file"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": true,
+              "action": "template"
+            },
+            "old-box": {
+              "changed": false,
+              "action": "template"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "reload nginr",
+            "action": "ansible.builtin.shell",
+            "id": "reload nginr"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": false,
+              "action": "ansible.builtin.shell"
+            },
+            "old-box": {
+              "changed": false,
+              "action": "ansible.builtin.shell"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "write the database password",
+            "action": "copy",
+            "id": "write the database password"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": true,
+              "censored": "the output has been hidden due to the fact that no_log was specified",
+              "action": "copy"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "web-1": {
+      "changed": 4,
+      "ok": 5
+    },
+    "old-box": {
+      "changed": 1,
+      "ok": 4
+    }
+  }
+}

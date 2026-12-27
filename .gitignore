@@ -1,0 +1,9 @@
+/target
+.DS_Store
+
+# May hold passwords and keys
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/
+.env
