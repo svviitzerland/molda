@@ -25,6 +25,9 @@ struct Cli {
     /// Do not open a browser.
     #[arg(long, global = true)]
     no_open: bool,
+    /// Who configures the servers. Molda itself, Ansible, or whichever can.
+    #[arg(long, global = true, value_name = "WHO", default_value = "auto")]
+    engine: engine::Which,
 }
 
 #[derive(Subcommand)]
@@ -76,7 +79,8 @@ fn run(cli: &Cli, dir: PathBuf) -> i32 {
                 return 0;
             }
             tell(&map);
-            let project = engine::Project::open(&dir);
+            let mut project = engine::Project::open(&dir);
+            project.which = cli.engine;
             match web::serve(project, map, None, true, !cli.no_open) {
                 Ok(()) => 0,
                 Err(e) => fail(&e),
@@ -123,7 +127,8 @@ fn run(cli: &Cli, dir: PathBuf) -> i32 {
                 return 0;
             }
             tell(&map);
-            let project = engine::Project::open(&dir);
+            let mut project = engine::Project::open(&dir);
+            project.which = cli.engine;
             match web::serve(project, map, None, true, !cli.no_open) {
                 Ok(()) => 0,
                 Err(e) => fail(&e),
@@ -131,7 +136,8 @@ fn run(cli: &Cli, dir: PathBuf) -> i32 {
         }
         Some(What::Plan) | None => {
             let plan = matches!(cli.what, Some(What::Plan));
-            let project = engine::Project::open(&dir);
+            let mut project = engine::Project::open(&dir);
+            project.which = cli.engine;
             let (map, planned) = engine::read(&project, plan, &mut speak(cli.json));
             if cli.json {
                 print_json(&map);
@@ -149,18 +155,26 @@ fn run(cli: &Cli, dir: PathBuf) -> i32 {
             }
         }
         Some(What::Apply) => {
-            let project = engine::Project::open(&dir);
+            let mut project = engine::Project::open(&dir);
+            project.which = cli.engine;
             let (map, planned) = engine::read(&project, true, &mut speak(false));
             tell(&map);
-            let Some(planned) = planned else {
-                return fail("There is no plan to run. Check the messages above.");
-            };
-            if !agreed(&map) {
-                planned.forget();
+            if planned.is_none() {
+                if project.has_terraform {
+                    return fail("There is no plan to run. Check the messages above.");
+                }
+                if project.playbook.is_none() {
+                    return fail("There is nothing to run in this folder.");
+                }
+            }
+            let Some(agreed) = agreed(&map) else {
+                if let Some(planned) = &planned {
+                    planned.forget();
+                }
                 println!("Nothing was run.");
                 return 1;
-            }
-            match engine::apply(&project, &planned, &mut speak(false)) {
+            };
+            match engine::apply(&project, planned.as_ref(), &agreed, &mut speak(false)) {
                 Ok(()) => 0,
                 Err(e) => fail(&e),
             }
@@ -234,7 +248,17 @@ fn tell(map: &Map) {
             s.create, s.update, s.replace, s.delete, s.hosts
         );
     } else {
-        println!("{} things on the map, {} hosts.", map.nodes.len(), s.hosts);
+        println!(
+            "{} {} on the map, {} {}.",
+            map.nodes.len(),
+            if map.nodes.len() == 1 {
+                "thing"
+            } else {
+                "things"
+            },
+            s.hosts,
+            if s.hosts == 1 { "host" } else { "hosts" }
+        );
     }
     for warning in &map.warnings {
         println!("{warning}");
@@ -243,10 +267,11 @@ fn tell(map: &Map) {
 }
 
 /// Ask for a yes on every box that would be destroyed, one at a time.
-fn agreed(map: &Map) -> bool {
+fn agreed(map: &Map) -> Option<Vec<String>> {
     if map.locks.is_empty() {
-        return true;
+        return Some(Vec::new());
     }
+    let mut yes = Vec::new();
     let input = std::io::stdin();
     for lock in &map.locks {
         print!(
@@ -256,11 +281,12 @@ fn agreed(map: &Map) -> bool {
         let _ = std::io::stdout().flush();
         let mut line = String::new();
         if input.lock().read_line(&mut line).is_err() {
-            return false;
+            return None;
         }
         if line.trim() != lock.name {
-            return false;
+            return None;
         }
+        yes.push(lock.id.clone());
     }
-    true
+    Some(yes)
 }

@@ -4,10 +4,12 @@
 
 See it, plan it and change it on one live map. For Terraform and Ansible, written in Rust.
 
-Molda reads the folder you already have. It runs the `tofu` or `terraform` and `ansible` you already use, reads the JSON they print, and draws one map. Your cloud resources and the hosts of your inventory stand on that map together, tied to each other, which is the part no other tool does (yet).
+Molda reads the folder you already have. Your cloud resources and the hosts of your inventory stand on one map together, tied to each other, which is the part no other tool does (yet).
+
+For the cloud half it runs the `tofu` or `terraform` you already use and reads the JSON it prints. For the servers it needs nothing installed. Molda reads your playbook and your inventory itself, asks each server over one ssh connection what is already true, and says what would change. Ansible is still there if you want it, and Molda falls back to it for a playbook it cannot read.
 
 > [!NOTE]
-> Molda is new. The reading and the map are done and tested. Running a change is written but has not been tried against a real cloud yet.
+> Molda is new. Reading, the map and configuring servers are done and tested, over ssh against a real Debian box. Running a Terraform change is written but has not been tried against a real cloud yet.
 
 ## See it without a cloud account
 
@@ -22,10 +24,24 @@ That opens a small estate with a load balancer, two web servers and a database. 
 ```sh
 molda          # what is there now
 molda plan     # what would change, on the map
-molda apply    # Terraform first, then Ansible
+molda apply    # Terraform first, then the servers
 ```
 
-Molda writes no HCL, speaks to no cloud and keeps no account. There is no server and nothing to sign in to. The map comes from `tofu show -json`, `ansible-inventory --list` and `ansible-playbook --check --diff`, read fresh every time.
+Molda writes no HCL, speaks to no cloud and keeps no account. There is no server and nothing to sign in to. Everything is read fresh every time.
+
+## Configuring servers
+
+Molda has its own engine. It reads the playbooks and inventories you already have, in YAML or the INI kind, with `group_vars`, `host_vars` and roles. It knows `apt`, `dnf`, `yum`, `apk`, `pacman`, `zypper`, `package`, `service`, `systemd`, `file`, `copy`, `lineinfile`, `command` and `shell`.
+
+The difference is in how it answers. Ansible's check mode asks each module to pretend, one round trip per task. Molda asks the server what is actually there, every question for that host in a single round trip, and works the answer out at home. A plan for five tasks over ssh takes about a tenth of a second.
+
+Nothing is guessed. A `when` it cannot work out, a `{{ value | filter }}`, a template, a module it does not know, a host with no package manager it recognises: each one says so on the map, and is left alone when the work runs. A task that takes a package or a file away needs its own yes, like a server that would be destroyed.
+
+```sh
+molda plan --engine molda     # Molda's own engine, and nothing else
+molda plan --engine ansible   # the ansible that is installed
+molda plan --engine auto      # Molda where it can, Ansible where it cannot
+```
 
 To draw saved JSON instead of running anything, which is what a CI job wants:
 
@@ -41,10 +57,11 @@ molda read --plan plan.json --inventory inventory.json
 - **Nothing hidden.** A host your inventory has and Terraform does not stands apart instead of disappearing
 - **An honest check.** A `shell` or `command` task says "not known before it runs", never "no change"
 - **A separate yes for every destroy.** The Run button stays locked until each one is agreed, one at a time
+- **No Python on the server.** One ssh connection, one round trip of plain `sh`, nothing installed at the other end
 
 ## What it does not do (yet)
 
-Drift, cost, what a playbook left behind on a server, and running Ansible without Ansible. Those are next, not now.
+Drift, cost, Jinja templates, handlers, `block`, and the long tail of Ansible modules. For those, keep Ansible installed and Molda will hand the playbook over.
 
 ## Secrets
 
@@ -56,4 +73,4 @@ A plan and a state hold passwords in clear text. Molda never puts a value marked
 cargo build --release
 ```
 
-Needs Rust 1.85 or newer. `tofu` or `terraform` and `ansible` are only needed for your own folders, never for the example.
+Needs Rust 1.85 or newer. `tofu` or `terraform` is only needed for your own cloud folders, never for the example, and Ansible is never needed at all.

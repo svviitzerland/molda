@@ -33,6 +33,9 @@ struct State {
     /// The key in the first address, which stops working once it is used.
     open_key: Option<String>,
     demo: bool,
+    /// Whether Run has to wait for a Terraform plan. A folder with only a
+    /// playbook in it does not.
+    needs_plan: bool,
     port: u16,
 }
 
@@ -81,6 +84,7 @@ pub fn serve(
         .map_err(|e| format!("The interface could not start. {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let open_key = key();
+    let needs_plan = project.has_terraform;
     let state: Shared = Arc::new(Mutex::new(State {
         project,
         map,
@@ -91,6 +95,7 @@ pub fn serve(
         api_key: key(),
         open_key: Some(open_key.clone()),
         demo,
+        needs_plan,
         port,
     }));
 
@@ -393,7 +398,9 @@ fn api(stream: &mut TcpStream, request: Request, state: Shared) -> Result<(), St
                         br#"{"error":"the example cannot be applied"}"#,
                     );
                 }
-                if s.planned.is_none() {
+                // A folder with only a playbook in it has no plan file, and
+                // still has work to do.
+                if s.planned.is_none() && s.needs_plan {
                     return reply(
                         stream,
                         "400 Bad Request",
@@ -485,11 +492,11 @@ fn work(state: Shared, what: &'static str) {
             }
         }
         "apply" => {
-            let planned = state.lock().ok().and_then(|s| s.planned.clone());
-            let result = match planned {
-                Some(planned) => engine::apply(&project, &planned, &mut log),
-                None => Err("There is no plan to run.".to_string()),
+            let (planned, agreed) = match state.lock() {
+                Ok(s) => (s.planned.clone(), s.approved.clone()),
+                Err(_) => (None, Vec::new()),
             };
+            let result = engine::apply(&project, planned.as_ref(), &agreed, &mut log);
             // Whatever happened, show what is there now.
             let (map, _) = engine::read(&project, false, &mut log);
             if let Ok(mut s) = state.lock() {

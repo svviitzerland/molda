@@ -11,6 +11,7 @@ pub mod engine;
 pub mod link;
 pub mod model;
 pub mod redact;
+pub mod runner;
 pub mod terraform;
 pub mod ui;
 pub mod web;

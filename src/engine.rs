@@ -7,6 +7,7 @@
 use crate::ansible;
 use crate::link;
 use crate::model::Map;
+use crate::runner;
 use crate::terraform;
 use serde_json::Value;
 use std::ffi::OsStr;
@@ -50,6 +51,31 @@ impl Tools {
     }
 }
 
+/// Who configures the servers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Which {
+    /// Molda itself where it can, Ansible where it cannot.
+    #[default]
+    Auto,
+    /// Molda's own runner, and nothing else.
+    Molda,
+    /// Whatever `ansible` is installed.
+    Ansible,
+}
+
+impl std::str::FromStr for Which {
+    type Err = String;
+
+    fn from_str(word: &str) -> Result<Which, String> {
+        match word {
+            "auto" => Ok(Which::Auto),
+            "molda" => Ok(Which::Molda),
+            "ansible" => Ok(Which::Ansible),
+            other => Err(format!("{other} is not one of auto, molda or ansible")),
+        }
+    }
+}
+
 /// A folder with infrastructure in it.
 #[derive(Clone, Debug)]
 pub struct Project {
@@ -58,6 +84,8 @@ pub struct Project {
     pub playbook: Option<PathBuf>,
     pub inventory: Option<PathBuf>,
     pub has_terraform: bool,
+    /// Who does the configuring half.
+    pub which: Which,
 }
 
 fn first_existing(dir: &Path, names: &[&str]) -> Option<PathBuf> {
@@ -126,6 +154,7 @@ impl Project {
             playbook,
             inventory,
             has_terraform,
+            which: Which::default(),
         }
     }
 
@@ -302,57 +331,129 @@ pub fn read(project: &Project, plan: bool, log: Log) -> (Map, Option<Planned>) {
         ),
     }
 
-    // The Ansible half.
-    let mut hosts = Vec::new();
-    let mut check = ansible::CheckResult::default();
-    if let (Some(tool), Some(inventory)) = (&project.tools.inventory, &project.inventory) {
-        let inv = inventory.display().to_string();
-        match run(
-            tool,
-            &["-i", &inv, "--list"],
-            &project.dir,
-            &[("ANSIBLE_NOCOLOR", "1")],
-            log,
-        ) {
-            Ok(text) => match parse(&text, "inventory") {
-                Ok(json) => hosts = ansible::read_inventory(&json),
-                Err(e) => map.warn(e),
-            },
-            Err(e) => map.warn(e),
-        }
-        if plan {
-            if let (Some(tool), Some(book)) = (&project.tools.playbook, &project.playbook) {
-                let book = book.display().to_string();
-                match run(
-                    tool,
-                    &[&book, "-i", &inv, "--check", "--diff"],
-                    &project.dir,
-                    &ansible_env(),
-                    log,
-                ) {
-                    Ok(text) => match parse(&text, "check") {
-                        Ok(json) => {
-                            check = ansible::read_check(&json);
-                            for w in &check.warnings {
-                                map.warn(w.clone());
-                            }
-                        }
-                        Err(e) => map.warn(e),
-                    },
-                    // A check run that fails is normal on a server that is not
-                    // there yet, so it is a note and not a stop.
-                    Err(e) => map.warn(format!("The check run did not finish. {e}")),
-                }
-            }
-        }
-    } else if project.inventory.is_some() {
-        map.warn("Ansible is not installed, so its hosts are missing.".to_string());
+    // The configuring half, either by Molda itself or by Ansible.
+    let (hosts, check) = configure(project, plan, &mut map, log);
+    // A folder with no Terraform in it still has a plan, the one for its
+    // servers, and Run has to know that there is something to run.
+    if plan && !check.hosts.is_empty() {
+        map.planned = true;
     }
 
     link::link(&mut map, &hosts, &check);
     link::entry_point(&mut map);
     map.finish();
     (map, planned)
+}
+
+/// Ask the servers what the playbook would do to them, by whichever road is
+/// open. Molda's own runner first, and when it falls back to Ansible it says so
+/// on the map.
+fn configure(
+    project: &Project,
+    plan: bool,
+    map: &mut Map,
+    log: Log,
+) -> (Vec<ansible::InventoryHost>, ansible::CheckResult) {
+    let mut hosts = Vec::new();
+    let mut check = ansible::CheckResult::default();
+    let Some(list) = &project.inventory else {
+        return (hosts, check);
+    };
+    let has_ansible = project.tools.inventory.is_some() && project.tools.playbook.is_some();
+    let mine = match project.which {
+        Which::Ansible => false,
+        Which::Molda => true,
+        Which::Auto => true,
+    };
+
+    if mine {
+        match runner::inventory::read(list) {
+            Ok(inv) => {
+                hosts = runner::hosts_for_map(&inv);
+                for w in &inv.warnings {
+                    map.warn(w.clone());
+                }
+                if !plan {
+                    return (hosts, check);
+                }
+                let Some(book) = &project.playbook else {
+                    return (hosts, check);
+                };
+                match runner::playbook::read(book) {
+                    Ok(plays) => {
+                        log("Molda is asking the servers itself.");
+                        check = runner::plan(&plays, &inv);
+                        for w in &check.warnings {
+                            map.warn(w.clone());
+                        }
+                        return (hosts, check);
+                    }
+                    Err(e) => {
+                        if project.which == Which::Molda || !has_ansible {
+                            map.warn(format!("Molda could not read the playbook. {e}"));
+                            return (hosts, check);
+                        }
+                        map.warn(format!(
+                            "Molda could not read the playbook, so Ansible was asked instead. {e}"
+                        ));
+                        hosts.clear();
+                    }
+                }
+            }
+            Err(e) => {
+                if project.which == Which::Molda || !has_ansible {
+                    map.warn(e);
+                    return (hosts, check);
+                }
+                map.warn(format!("{e} Ansible was asked instead."));
+            }
+        }
+    }
+
+    let (Some(tool), Some(book_tool)) = (&project.tools.inventory, &project.tools.playbook) else {
+        map.warn("Ansible is not installed, so its hosts are missing.".to_string());
+        return (hosts, check);
+    };
+    let inv = list.display().to_string();
+    match run(
+        tool,
+        &["-i", &inv, "--list"],
+        &project.dir,
+        &[("ANSIBLE_NOCOLOR", "1")],
+        log,
+    ) {
+        Ok(text) => match parse(&text, "inventory") {
+            Ok(json) => hosts = ansible::read_inventory(&json),
+            Err(e) => map.warn(e),
+        },
+        Err(e) => map.warn(e),
+    }
+    if plan {
+        if let Some(book) = &project.playbook {
+            let book = book.display().to_string();
+            match run(
+                book_tool,
+                &[&book, "-i", &inv, "--check", "--diff"],
+                &project.dir,
+                &ansible_env(),
+                log,
+            ) {
+                Ok(text) => match parse(&text, "check") {
+                    Ok(json) => {
+                        check = ansible::read_check(&json);
+                        for w in &check.warnings {
+                            map.warn(w.clone());
+                        }
+                    }
+                    Err(e) => map.warn(e),
+                },
+                // A check run that fails is normal on a server that is not
+                // there yet, so it is a note and not a stop.
+                Err(e) => map.warn(format!("The check run did not finish. {e}")),
+            }
+        }
+    }
+    (hosts, check)
 }
 
 /// Build the map out of saved JSON instead of running anything. This is how the
@@ -392,40 +493,73 @@ pub fn read_saved(
 /// Terraform first, then Ansible, with every line going to `log`.
 ///
 /// This is the only function in Molda that changes anything.
-pub fn apply(project: &Project, planned: &Planned, log: Log) -> Result<(), String> {
-    let engine = project
-        .tools
-        .engine
-        .as_ref()
-        .ok_or("No tofu or terraform to run.")?;
-    let name = planned
-        .file
-        .file_name()
-        .and_then(OsStr::to_str)
-        .ok_or("The plan file has no name.")?;
-    log("Terraform first.");
-    let result = run(
-        engine,
-        &["apply", "-input=false", "-no-color", "-auto-approve", name],
-        &planned.dir,
-        &[],
-        log,
-    );
-    // The plan is spent either way, and it holds secrets.
-    planned.forget();
-    result?;
+pub fn apply(
+    project: &Project,
+    planned: Option<&Planned>,
+    agreed: &[String],
+    log: Log,
+) -> Result<(), String> {
+    // Terraform only when there is a plan. A folder with nothing but a
+    // playbook in it still has work to do.
+    if let Some(planned) = planned {
+        let engine = project
+            .tools
+            .engine
+            .as_ref()
+            .ok_or("No tofu or terraform to run.")?;
+        let name = planned
+            .file
+            .file_name()
+            .and_then(OsStr::to_str)
+            .ok_or("The plan file has no name.")?;
+        log("Terraform first.");
+        let result = run(
+            engine,
+            &["apply", "-input=false", "-no-color", "-auto-approve", name],
+            &planned.dir,
+            &[],
+            log,
+        );
+        // The plan is spent either way, and it holds secrets.
+        planned.forget();
+        result?;
+    }
 
-    if let (Some(tool), Some(book), Some(inventory)) = (
-        &project.tools.playbook,
-        &project.playbook,
-        &project.inventory,
-    ) {
+    let (Some(book), Some(list)) = (&project.playbook, &project.inventory) else {
+        log("Done.");
+        return Ok(());
+    };
+
+    // The servers come second, because now they exist and have addresses.
+    let mine = match project.which {
+        Which::Ansible => false,
+        Which::Molda => true,
+        Which::Auto => {
+            runner::playbook::read(book).is_ok() && runner::inventory::read(list).is_ok()
+        }
+    };
+    if mine {
+        log("Now the servers, configured by Molda itself.");
+        let (plays, inv) = runner::look(book, list)?;
+        // They were locked as `task:<host>:<name>`, and the runner knows them
+        // by their own name.
+        let names: Vec<String> = agreed
+            .iter()
+            .filter_map(|id| id.strip_prefix("task:"))
+            .filter_map(|rest| rest.split_once(':'))
+            .map(|(_, name)| name.to_string())
+            .collect();
+        runner::apply(&plays, &inv, &names, log)?;
+    } else if let Some(tool) = &project.tools.playbook {
         log("Now Ansible, on the servers Terraform just finished.");
-        let book = book.display().to_string();
-        let inv = inventory.display().to_string();
         run(
             tool,
-            &[&book, "-i", &inv, "--diff"],
+            &[
+                &book.display().to_string(),
+                "-i",
+                &list.display().to_string(),
+                "--diff",
+            ],
             &project.dir,
             &[("ANSIBLE_FORCE_COLOR", "0"), ("ANSIBLE_NOCOLOR", "1")],
             log,

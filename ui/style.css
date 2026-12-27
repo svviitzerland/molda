@@ -117,7 +117,7 @@ text.note { fill: var(--quiet); font-size: 11.5px; }
 .panel .host li::before { content: ""; position: absolute; left: 0; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: #39424e; }
 .panel .host li.changed::before { background: var(--amber); }
 .panel .host li.unsure::before { background: var(--steel); }
-.panel .host li i { color: var(--steel); font-style: normal; }
+.panel .host li i { display: block; color: var(--steel); font-style: normal; font-size: 12px; line-height: 1.45; }
 
 /* ---------- what has to be agreed ---------- */
 .locks { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px; }

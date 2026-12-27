@@ -264,6 +264,15 @@ impl Map {
                 if h.matched_on.is_none() {
                     s.loose_hosts += 1;
                 }
+                // A task that takes software or a file away is as serious as
+                // destroying a server, so it is agreed to the same way.
+                for t in h.tasks.iter().filter(|t| t.change.needs_consent()) {
+                    locks.push(Lock {
+                        id: format!("task:{}:{}", h.name, t.name),
+                        name: format!("{} on {}", t.name, h.name),
+                        why: "takes something away",
+                    });
+                }
             }
         }
         self.summary = s;

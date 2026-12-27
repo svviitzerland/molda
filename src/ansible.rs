@@ -96,10 +96,19 @@ impl CheckResult {
     }
 
     /// The one word for a host, taken from its tasks.
+    ///
+    /// A task that takes a file or a package away is a change to the host, not
+    /// the end of it. Only Terraform can say a server is being destroyed, so
+    /// nothing here ever paints a box red.
     pub fn change_for(&self, host: &str) -> Change {
-        self.tasks_for(host)
+        let change = self
+            .tasks_for(host)
             .iter()
-            .fold(Change::None, |acc, t| acc.or_stronger(t.change))
+            .fold(Change::None, |acc, t| acc.or_stronger(t.change));
+        match change {
+            Change::Delete | Change::Replace => Change::Update,
+            other => other,
+        }
     }
 }
 
