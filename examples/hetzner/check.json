@@ -1,0 +1,85 @@
+{
+  "plays": [
+    {
+      "play": {
+        "name": "servers"
+      },
+      "tasks": [
+        {
+          "task": {
+            "name": "install nginx",
+            "action": "apt",
+            "id": "install nginx"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": false,
+              "action": "apt"
+            },
+            "web-2": {
+              "changed": false,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "write the site for nginx",
+            "action": "template",
+            "id": "write the site for nginx"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": false,
+              "action": "template"
+            },
+            "web-2": {
+              "changed": true,
+              "action": "template"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "install postgresql",
+            "action": "apt",
+            "id": "install postgresql"
+          },
+          "hosts": {
+            "database": {
+              "changed": false,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "tune postgresql",
+            "action": "template",
+            "id": "tune postgresql"
+          },
+          "hosts": {
+            "database": {
+              "changed": true,
+              "action": "template"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "web-1": {
+      "changed": 0,
+      "ok": 2
+    },
+    "web-2": {
+      "changed": 1,
+      "ok": 2
+    },
+    "database": {
+      "changed": 1,
+      "ok": 2
+    }
+  }
+}

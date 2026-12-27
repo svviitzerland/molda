@@ -186,6 +186,8 @@ pub fn link(map: &mut Map, hosts: &[InventoryHost], check: &CheckResult) {
             groups: host.groups.clone(),
             change: check.change_for(&host.name),
             matched_on: best.map(|(_, r)| r.to_string()),
+            at: copy(map, host).map(|c| c.at.clone()),
+            runs: Vec::new(),
             tasks: check.tasks_for(&host.name),
         };
 
@@ -209,6 +211,7 @@ pub fn link(map: &mut Map, hosts: &[InventoryHost], check: &CheckResult) {
             Kind::Server,
         );
         node.resource_type = "ansible host".into();
+        node.what = "Host in the inventory".into();
         node.provider = "ansible".into();
         node.change = check.change_for(&host.name);
         node.note = Some("Terraform does not know this server".into());
@@ -218,6 +221,8 @@ pub fn link(map: &mut Map, hosts: &[InventoryHost], check: &CheckResult) {
             groups: host.groups.clone(),
             change: check.change_for(&host.name),
             matched_on: None,
+            at: None,
+            runs: Vec::new(),
             tasks: check.tasks_for(&host.name),
         });
         map.nodes.push(node);
@@ -249,6 +254,7 @@ pub fn entry_point(map: &mut Map) {
     }
     let mut node = Node::new("internet", "the internet", Kind::Internet);
     node.resource_type = "everybody outside".into();
+    node.what = "Everybody outside".into();
     map.nodes.push(node);
     for id in front {
         map.add_edge("internet", id, "ref");

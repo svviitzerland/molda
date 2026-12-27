@@ -8,6 +8,8 @@
 
 pub mod ansible;
 pub mod engine;
+pub mod icons;
+pub mod layers;
 pub mod link;
 pub mod model;
 pub mod redact;
@@ -42,4 +44,52 @@ pub fn demo_map(planned: bool) -> Map {
         &inventory,
         if planned { Some(&check) } else { None },
     )
+}
+
+/// The examples a person can look at, one for each cloud. The Terraform code
+/// they come from is next to them, and nothing in it was ever applied.
+pub mod examples {
+    use super::{Map, engine};
+    use serde_json::Value;
+
+    pub const NAMES: [(&str, &str); 4] = [
+        ("aws", "AWS"),
+        ("azure", "Azure"),
+        ("google", "Google Cloud"),
+        ("hetzner", "Hetzner"),
+    ];
+
+    macro_rules! files {
+        ($name:literal) => {
+            [
+                include_str!(concat!("../examples/", $name, "/state.json")),
+                include_str!(concat!("../examples/", $name, "/plan.json")),
+                include_str!(concat!("../examples/", $name, "/inventory.json")),
+                include_str!(concat!("../examples/", $name, "/check.json")),
+            ]
+        };
+    }
+
+    /// One of the examples as a map, or nothing when there is none of that name.
+    pub fn map(name: &str, planned: bool) -> Option<Map> {
+        let files = match name {
+            "aws" => files!("aws"),
+            "azure" => files!("azure"),
+            "google" => files!("google"),
+            "hetzner" => files!("hetzner"),
+            _ => return None,
+        };
+        let [state, plan, inventory, check] = files
+            .map(|f| serde_json::from_str::<Value>(f).expect("the examples are part of Molda"));
+        let title = NAMES.iter().find(|(n, _)| *n == name)?.1;
+        let mut map = engine::read_saved(
+            &format!("a web shop on {title}"),
+            &state,
+            planned.then_some(&plan),
+            &inventory,
+            planned.then_some(&check),
+        );
+        map.example = Some(name.to_string());
+        Some(map)
+    }
 }

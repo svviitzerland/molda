@@ -27,5 +27,17 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
-      - name: The example builds a map
-        run: cargo run -- demo --plan --json --no-open > /dev/null
+      - name: The examples build a map
+        run: for c in aws azure google hetzner; do cargo run -- demo $c --plan --json --no-open > /dev/null; done
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: The interface
+        working-directory: ui
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+      - name: The built interface is the one in the repository
+        run: test -z "$(git status --porcelain ui/dist)"

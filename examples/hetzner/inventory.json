@@ -1,0 +1,33 @@
+{
+  "_meta": {
+    "hostvars": {
+      "web-1": {
+        "ansible_host": "203.0.113.41"
+      },
+      "web-2": {
+        "ansible_host": "203.0.113.42"
+      },
+      "database": {
+        "ansible_host": "203.0.113.51"
+      }
+    }
+  },
+  "all": {
+    "children": [
+      "db",
+      "web",
+      "ungrouped"
+    ]
+  },
+  "web": {
+    "hosts": [
+      "web-1",
+      "web-2"
+    ]
+  },
+  "db": {
+    "hosts": [
+      "database"
+    ]
+  }
+}

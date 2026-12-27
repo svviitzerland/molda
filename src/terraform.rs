@@ -5,6 +5,7 @@
 //! references in the `configuration` part of a plan, and from `depends_on` in a
 //! state, because a state has no references.
 
+use crate::layers;
 use crate::model::{Change, Copy, Kind, Map, Node};
 use serde_json::Value;
 
@@ -79,10 +80,12 @@ pub fn kind_of(ty: &str) -> Kind {
         || has("_postgres")
         || has("_mysql")
         || has("_redis")
+        || has("_sql_database")
     {
         return Kind::Database;
     }
-    if has("dns_record")
+    if has("dns_managed_zone")
+        || has("dns_record")
         || has("route53_record")
         || has("_record")
         || has("dns_zone")
@@ -98,6 +101,13 @@ pub fn kind_of(ty: &str) -> Kind {
         || has("nodebalancer")
         || has("target_group")
         || has("cloudfront_distribution")
+        || has("application_gateway")
+        || has("frontdoor")
+        || has("cdn_")
+        || has("traffic_manager")
+        || has("forwarding_rule")
+        || has("backend_service")
+        || has("url_map")
         || has("api_gateway")
         || has("ingress")
     {
@@ -408,16 +418,19 @@ pub fn read_state(json: &Value, map: &mut Map) {
     };
     nodes_from_values(root, map);
     edges_from_depends_on(root, map);
+    layers::read(json, map);
 }
 
 /// One reference, resolved to the resources it really points at.
-struct Refs<'a> {
-    config: &'a Value,
+pub(crate) struct Refs<'a> {
+    pub(crate) config: &'a Value,
+    /// Whether things that are only read count as well.
+    pub(crate) data: bool,
 }
 
 impl<'a> Refs<'a> {
     /// `module.app` for a path of `["app"]`.
-    fn prefix(path: &[String]) -> String {
+    pub(crate) fn prefix(path: &[String]) -> String {
         let mut s = String::new();
         for p in path {
             s.push_str("module.");
@@ -428,7 +441,7 @@ impl<'a> Refs<'a> {
     }
 
     /// The configuration of the module at `path`.
-    fn module_at(&self, path: &[String]) -> Option<&'a Value> {
+    pub(crate) fn module_at(&self, path: &[String]) -> Option<&'a Value> {
         let mut here = self.config.get("root_module")?;
         for name in path {
             here = here.pointer("/module_calls")?.get(name)?.get("module")?;
@@ -437,7 +450,13 @@ impl<'a> Refs<'a> {
     }
 
     /// Resolve one reference written inside the module at `path`.
-    fn resolve(&self, path: &[String], reference: &str, out: &mut Vec<String>, depth: u32) {
+    pub(crate) fn resolve(
+        &self,
+        path: &[String],
+        reference: &str,
+        out: &mut Vec<String>,
+        depth: u32,
+    ) {
         if depth > 8 {
             return;
         }
@@ -485,6 +504,9 @@ impl<'a> Refs<'a> {
             | ["path", ..]
             | ["terraform", ..]
             | ["self", ..] => {}
+            ["data", ty, name, ..] if self.data => {
+                out.push(format!("{}data.{ty}.{name}", Self::prefix(path)));
+            }
             // `data.type.name` is a read, and reads are not drawn.
             ["data", ..] => {}
             // `type.name` is a sibling resource of this module.
@@ -497,7 +519,7 @@ impl<'a> Refs<'a> {
 }
 
 /// Every `references` list inside an expression, however deep it sits.
-fn references_of(expr: &Value) -> Vec<String> {
+pub(crate) fn references_of(expr: &Value) -> Vec<String> {
     let mut out = Vec::new();
     fn walk(v: &Value, out: &mut Vec<String>) {
         match v {
@@ -522,7 +544,10 @@ fn references_of(expr: &Value) -> Vec<String> {
 
 /// Lines from the references in the code, walking every module.
 fn edges_from_configuration(config: &Value, map: &mut Map) {
-    let refs = Refs { config };
+    let refs = Refs {
+        config,
+        data: false,
+    };
     let mut pairs: Vec<(String, String)> = Vec::new();
 
     fn walk<'a>(refs: &Refs<'a>, path: Vec<String>, pairs: &mut Vec<(String, String)>) {
@@ -729,6 +754,7 @@ pub fn read_plan(json: &Value, map: &mut Map) {
         map.warn("The plan has no configuration part, so the lines come from depends_on only.");
     }
     map.planned = true;
+    layers::read(json, map);
 }
 
 #[cfg(test)]

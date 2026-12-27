@@ -14,10 +14,10 @@ For the cloud half it runs the `tofu` or `terraform` you already use and reads t
 ## See it without a cloud account
 
 ```sh
-cargo run -- demo
+cargo run -- demo            # aws, azure, google or hetzner
 ```
 
-That opens a small estate with a load balancer, two web servers and a database. Press **Plan** and watch what a change would do.
+That opens a small web shop. Press **Plan** and watch what a change would do. The four examples were made with the real providers and made up answers, and nothing was ever built from them.
 
 ## On your own folder
 
@@ -66,6 +66,8 @@ molda read --plan plan.json --inventory inventory.json
 
 ## What it does
 
+- **The layers you know.** Cloud, region, network, zone and subnet lie on top of each other, with everything standing where your files put it. In 3D, or flat like the diagrams of AWS
+- **The official icons.** AWS, Azure and Google Cloud have their own. Every other provider gets a plain drawing, with the logo of its maker where there is one
 - **One map.** Cloud resources, the servers under them and the hosts that configure them, in one picture
 - **Changes on that map.** New, changed, made again and destroyed, each in its own colour, with the lines that would carry traffic
 - **Hosts tied to servers.** Matched on address first, then on name, and the map says which rule found each pair
@@ -89,3 +91,11 @@ cargo build --release
 ```
 
 Needs Rust 1.85 or newer. `tofu` or `terraform` is only needed for your own cloud folders, never for the example, and Ansible is never needed at all.
+
+The interface is written in Svelte and comes built in `ui/dist`, so Node is only needed to change it.
+
+```sh
+cd ui && npm ci && npm run build
+```
+
+The icons belong to their makers and are not under the license of Molda. See [ui/public/icons](ui/public/icons/README.md).

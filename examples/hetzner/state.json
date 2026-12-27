@@ -1,0 +1,307 @@
+{
+ "format_version": "1.0",
+ "terraform_version": "1.17.3",
+ "values": {
+  "root_module": {
+   "resources": [
+    {
+     "address": "cloudflare_dns_record.shop",
+     "mode": "managed",
+     "type": "cloudflare_dns_record",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/cloudflare/cloudflare",
+     "schema_version": 500,
+     "values": {
+      "content": "203.0.113.40",
+      "id": "4iymr20k",
+      "include_shadow_metadata": false,
+      "name": "shop.example.com",
+      "proxiable": false,
+      "proxied": true,
+      "settings": {
+       "flatten_cname": false,
+       "ipv4_only": false,
+       "ipv6_only": false
+      },
+      "ttl": 1,
+      "type": "A",
+      "zone_id": "0123456789abcdef0123456789abcdef"
+     },
+     "depends_on": [
+      "hcloud_load_balancer.edge"
+     ]
+    },
+    {
+     "address": "hcloud_firewall.web",
+     "mode": "managed",
+     "type": "hcloud_firewall",
+     "name": "web",
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "701",
+      "name": "web",
+      "rule": [
+       {
+        "direction": "in",
+        "port": "22",
+        "protocol": "tcp",
+        "source_ips": [
+         "0.0.0.0/0"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "address": "hcloud_load_balancer.edge",
+     "mode": "managed",
+     "type": "hcloud_load_balancer",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "501",
+      "ipv4": "203.0.113.40",
+      "ipv4_id": 0,
+      "ipv6_id": 0,
+      "load_balancer_type": "lb11",
+      "location": "sin",
+      "name": "edge",
+      "network_id": 0
+     }
+    },
+    {
+     "address": "hcloud_load_balancer_network.edge",
+     "mode": "managed",
+     "type": "hcloud_load_balancer_network",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "enable_public_interface": false,
+      "id": "volp1bq1",
+      "load_balancer_id": 501,
+      "network_id": 0,
+      "subnet_id": "601-10.30.1.0/24"
+     },
+     "depends_on": [
+      "hcloud_load_balancer.edge",
+      "hcloud_network.shop",
+      "hcloud_network_subnet.app"
+     ]
+    },
+    {
+     "address": "hcloud_load_balancer_target.web[0]",
+     "mode": "managed",
+     "type": "hcloud_load_balancer_target",
+     "name": "web",
+     "index": 0,
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "qt3o7qbe",
+      "load_balancer_id": 501,
+      "server_id": 801,
+      "type": "server",
+      "use_private_ip": false
+     },
+     "depends_on": [
+      "hcloud_firewall.web",
+      "hcloud_load_balancer.edge",
+      "hcloud_server.web"
+     ]
+    },
+    {
+     "address": "hcloud_load_balancer_target.web[1]",
+     "mode": "managed",
+     "type": "hcloud_load_balancer_target",
+     "name": "web",
+     "index": 1,
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "43ry6gqh",
+      "load_balancer_id": 501,
+      "server_id": 802,
+      "type": "server",
+      "use_private_ip": false
+     },
+     "depends_on": [
+      "hcloud_firewall.web",
+      "hcloud_load_balancer.edge",
+      "hcloud_server.web"
+     ]
+    },
+    {
+     "address": "hcloud_network.shop",
+     "mode": "managed",
+     "type": "hcloud_network",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "601",
+      "ip_range": "10.30.0.0/16",
+      "name": "shop"
+     }
+    },
+    {
+     "address": "hcloud_network_subnet.app",
+     "mode": "managed",
+     "type": "hcloud_network_subnet",
+     "name": "app",
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "601-10.30.1.0/24",
+      "ip_range": "10.30.1.0/24",
+      "network_id": 601,
+      "network_zone": "ap-southeast",
+      "type": "cloud"
+     },
+     "depends_on": [
+      "hcloud_network.shop"
+     ]
+    },
+    {
+     "address": "hcloud_server.database",
+     "mode": "managed",
+     "type": "hcloud_server",
+     "name": "database",
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "811",
+      "image": "ubuntu-24.04",
+      "ipv4_address": "203.0.113.51",
+      "location": "sin",
+      "name": "database",
+      "network": [
+       {
+        "network_id": 0,
+        "subnet_id": "601-10.30.1.0/24"
+       }
+      ],
+      "primary_disk_size": 0,
+      "server_type": "cpx32"
+     },
+     "depends_on": [
+      "hcloud_network.shop",
+      "hcloud_network_subnet.app"
+     ]
+    },
+    {
+     "address": "hcloud_server.web[0]",
+     "mode": "managed",
+     "type": "hcloud_server",
+     "name": "web",
+     "index": 0,
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "firewall_ids": [
+       701
+      ],
+      "id": "801",
+      "image": "ubuntu-24.04",
+      "ipv4_address": "203.0.113.41",
+      "ipv6_address": "wjjneymz",
+      "location": "sin",
+      "name": "web-1",
+      "primary_disk_size": 0,
+      "server_type": "cpx22"
+     },
+     "depends_on": [
+      "hcloud_firewall.web"
+     ]
+    },
+    {
+     "address": "hcloud_server.web[1]",
+     "mode": "managed",
+     "type": "hcloud_server",
+     "name": "web",
+     "index": 1,
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "firewall_ids": [
+       701
+      ],
+      "id": "802",
+      "image": "ubuntu-24.04",
+      "ipv4_address": "203.0.113.42",
+      "location": "sin",
+      "name": "web-2",
+      "primary_disk_size": 0,
+      "server_type": "cpx22"
+     },
+     "depends_on": [
+      "hcloud_firewall.web"
+     ]
+    },
+    {
+     "address": "hcloud_server_network.web[0]",
+     "mode": "managed",
+     "type": "hcloud_server_network",
+     "name": "web",
+     "index": 0,
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "xhza9vi7",
+      "network_id": 0,
+      "server_id": 801,
+      "subnet_id": "601-10.30.1.0/24"
+     },
+     "depends_on": [
+      "hcloud_firewall.web",
+      "hcloud_network.shop",
+      "hcloud_network_subnet.app",
+      "hcloud_server.web"
+     ]
+    },
+    {
+     "address": "hcloud_server_network.web[1]",
+     "mode": "managed",
+     "type": "hcloud_server_network",
+     "name": "web",
+     "index": 1,
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "y4j75rvs",
+      "network_id": 0,
+      "server_id": 802,
+      "subnet_id": "601-10.30.1.0/24"
+     },
+     "depends_on": [
+      "hcloud_firewall.web",
+      "hcloud_network.shop",
+      "hcloud_network_subnet.app",
+      "hcloud_server.web"
+     ]
+    },
+    {
+     "address": "hcloud_volume.database",
+     "mode": "managed",
+     "type": "hcloud_volume",
+     "name": "database",
+     "provider_name": "registry.terraform.io/hetznercloud/hcloud",
+     "schema_version": 0,
+     "values": {
+      "id": "az0lka2l",
+      "name": "database",
+      "server_id": 811,
+      "size": 100
+     },
+     "depends_on": [
+      "hcloud_network.shop",
+      "hcloud_network_subnet.app",
+      "hcloud_server.database"
+     ]
+    }
+   ]
+  }
+ }
+}

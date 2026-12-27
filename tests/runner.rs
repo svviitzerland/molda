@@ -103,6 +103,8 @@ fn locks(plan: &Plan) -> Vec<String> {
             groups: Vec::new(),
             change: Change::None,
             matched_on: None,
+            at: None,
+            runs: Vec::new(),
             tasks: tasks.clone(),
         });
     }

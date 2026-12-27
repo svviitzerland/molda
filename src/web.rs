@@ -293,7 +293,7 @@ fn handle(mut stream: TcpStream, state: Shared) -> Result<(), String> {
             let Some((body, kind)) = crate::ui::asset(path) else {
                 return reply(&mut stream, "404 Not Found", "text/plain", b"not here\n");
             };
-            reply(&mut stream, "200 OK", kind, body.as_bytes())
+            reply(&mut stream, "200 OK", kind, &body)
         }
         (_, path) if path.starts_with("/api/") => api(&mut stream, request, state),
         _ => reply(&mut stream, "404 Not Found", "text/plain", b"not here\n"),
@@ -378,6 +378,30 @@ fn api(stream: &mut TcpStream, request: Request, state: Shared) -> Result<(), St
                 "application/json",
                 body.to_string().as_bytes(),
             )
+        }
+        // Only the examples can be swapped, and only for one another. The map
+        // goes to the page that asked, so two open pages do not get in each
+        // other's way.
+        ("POST", "/api/example") => {
+            let demo = state.lock().map_err(|_| "the state is stuck")?.demo;
+            let asked: Value = serde_json::from_str(&request.body).unwrap_or_default();
+            let name = asked["name"].as_str().unwrap_or_default();
+            let plan = asked["plan"].as_bool().unwrap_or_default();
+            let map = if demo {
+                crate::examples::map(name, plan)
+            } else {
+                None
+            };
+            let Some(map) = map else {
+                return reply(
+                    stream,
+                    "404 Not Found",
+                    "application/json",
+                    br#"{"error":"there is no example of that name"}"#,
+                );
+            };
+            let body = serde_json::to_vec(&map).map_err(|e| e.to_string())?;
+            reply(stream, "200 OK", "application/json", &body)
         }
         ("POST", "/api/apply") => {
             {
@@ -476,9 +500,11 @@ fn work(state: Shared, what: &'static str) {
     // The example runs nothing. Pressing Plan simply shows what the example's
     // own plan would do, which is the whole point of looking at it.
     if demo {
-        let map = crate::demo_map(what == "plan");
         if let Ok(mut s) = state.lock() {
-            s.map = map;
+            let name = s.map.example.clone().unwrap_or_default();
+            if let Some(map) = crate::examples::map(&name, what == "plan") {
+                s.map = map;
+            }
             s.busy = None;
             s.send_map();
             s.send_busy();

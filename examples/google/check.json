@@ -1,0 +1,55 @@
+{
+  "plays": [
+    {
+      "play": {
+        "name": "servers"
+      },
+      "tasks": [
+        {
+          "task": {
+            "name": "install caddy",
+            "action": "apt",
+            "id": "install caddy"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": false,
+              "action": "apt"
+            },
+            "web-2": {
+              "changed": false,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "write the Caddyfile",
+            "action": "template",
+            "id": "write the Caddyfile"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": true,
+              "action": "template"
+            },
+            "web-2": {
+              "changed": true,
+              "action": "template"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "web-1": {
+      "changed": 1,
+      "ok": 2
+    },
+    "web-2": {
+      "changed": 1,
+      "ok": 2
+    }
+  }
+}

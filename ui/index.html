@@ -1,35 +1,13 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Molda</title>
-<meta name="theme-color" content="#0d0f12">
-<link rel="stylesheet" href="/assets/style.css">
-<script src="/assets/iso.js" defer></script>
-<script src="/assets/map.js" defer></script>
-</head>
-<body data-key="__KEY__" data-demo="__DEMO__">
-<header class="bar">
-  <span class="brand">Molda</span>
-  <span class="where" data-folder></span>
-  <div class="right">
-    <button class="pill quiet" type="button" data-plumbing>Show networks</button>
-    <button class="pill quiet" type="button" data-show-log>Show the output</button>
-    <button class="pill" type="button" data-plan>Plan</button>
-    <button class="pill run" type="button" data-apply disabled>Run</button>
-  </div>
-</header>
-
-<p class="legend" data-legend></p>
-
-<main>
-  <svg class="stage" data-map role="img" aria-label="The map of this folder"></svg>
-  <aside class="card panel" data-panel hidden></aside>
-</main>
-
-<div class="locks" data-locks></div>
-<div class="card warn" data-warnings hidden></div>
-<section class="log" data-log hidden aria-live="polite"></section>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Molda</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body data-key="__KEY__" data-demo="__DEMO__">
+    <div id="app"></div>
+  </body>
 </html>

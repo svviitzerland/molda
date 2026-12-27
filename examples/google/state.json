@@ -1,0 +1,551 @@
+{
+ "format_version": "1.0",
+ "terraform_version": "1.17.3",
+ "values": {
+  "root_module": {
+   "resources": [
+    {
+     "address": "google_compute_backend_service.web",
+     "mode": "managed",
+     "type": "google_compute_backend_service",
+     "name": "web",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 1,
+     "values": {
+      "backend": [
+       {
+        "group": "projects/shop-example/zones/asia-southeast2-a/instanceGroups/web",
+        "max_connections": 0,
+        "max_connections_per_endpoint": 0,
+        "max_connections_per_instance": 0,
+        "max_rate": 0,
+        "max_rate_per_endpoint": 0,
+        "max_rate_per_instance": 0,
+        "max_utilization": 0
+       }
+      ],
+      "generated_id": 0,
+      "id": "projects/shop-example/global/backendServices/web",
+      "name": "web",
+      "timeout_sec": 0
+     },
+     "depends_on": [
+      "google_compute_instance.web",
+      "google_compute_instance_group.web",
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app"
+     ]
+    },
+    {
+     "address": "google_compute_firewall.health",
+     "mode": "managed",
+     "type": "google_compute_firewall",
+     "name": "health",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 1,
+     "values": {
+      "allow": [
+       {
+        "ports": [
+         "8080"
+        ],
+        "protocol": "tcp"
+       }
+      ],
+      "enable_logging": false,
+      "firewall_id": 0,
+      "id": "5pi213rs",
+      "name": "health",
+      "network": "shop",
+      "source_ranges": [
+       "35.191.0.0/16"
+      ]
+     },
+     "depends_on": [
+      "google_compute_network.shop"
+     ]
+    },
+    {
+     "address": "google_compute_global_forwarding_rule.edge",
+     "mode": "managed",
+     "type": "google_compute_global_forwarding_rule",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "forwarding_rule_id": 0,
+      "id": "zbwe1ntu",
+      "ip_address": "203.0.113.30",
+      "name": "edge",
+      "port_range": "80",
+      "psc_connection_id": "zayhgkqa",
+      "target": "projects/shop-example/global/targetHttpProxies/edge"
+     },
+     "depends_on": [
+      "google_compute_backend_service.web",
+      "google_compute_instance.web",
+      "google_compute_instance_group.web",
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app",
+      "google_compute_target_http_proxy.edge",
+      "google_compute_url_map.edge"
+     ]
+    },
+    {
+     "address": "google_compute_instance.web[0]",
+     "mode": "managed",
+     "type": "google_compute_instance",
+     "name": "web",
+     "index": 0,
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 6,
+     "values": {
+      "boot_disk": [
+       {
+        "initialize_params": [
+         {
+          "image": "debian-cloud/debian-12",
+          "provisioned_iops": 0,
+          "provisioned_throughput": 0,
+          "size": 0
+         }
+        ]
+       }
+      ],
+      "id": "projects/shop-example/zones/asia-southeast2-a/instances/web-1",
+      "machine_type": "e2-medium",
+      "name": "web-1",
+      "network_interface": [
+       {
+        "internal_ipv6_prefix_length": 0,
+        "ipv6_address": "nclcqjqd",
+        "subnetwork": "projects/shop-example/regions/asia-southeast2/subnetworks/app"
+       }
+      ],
+      "self_link": "https://www.googleapis.com/compute/v1/projects/shop-example/zones/asia-southeast2-a/instances/web-1",
+      "zone": "asia-southeast2-a"
+     },
+     "sensitive_values": {
+      "boot_disk": [
+       {
+        "disk_encryption_key_raw": true,
+        "disk_encryption_key_rsa": true
+       }
+      ]
+     },
+     "depends_on": [
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app"
+     ]
+    },
+    {
+     "address": "google_compute_instance.web[1]",
+     "mode": "managed",
+     "type": "google_compute_instance",
+     "name": "web",
+     "index": 1,
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 6,
+     "values": {
+      "boot_disk": [
+       {
+        "initialize_params": [
+         {
+          "image": "debian-cloud/debian-12",
+          "provisioned_iops": 0,
+          "provisioned_throughput": 0,
+          "size": 0
+         }
+        ]
+       }
+      ],
+      "id": "projects/shop-example/zones/asia-southeast2-a/instances/web-2",
+      "machine_type": "e2-medium",
+      "name": "web-2",
+      "network_interface": [
+       {
+        "internal_ipv6_prefix_length": 0,
+        "parent_nic_name": "jzzyasmb",
+        "subnetwork": "projects/shop-example/regions/asia-southeast2/subnetworks/app"
+       }
+      ],
+      "self_link": "https://www.googleapis.com/compute/v1/projects/shop-example/zones/asia-southeast2-a/instances/web-2",
+      "zone": "asia-southeast2-a"
+     },
+     "sensitive_values": {
+      "boot_disk": [
+       {
+        "disk_encryption_key_raw": true,
+        "disk_encryption_key_rsa": true
+       }
+      ]
+     },
+     "depends_on": [
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app"
+     ]
+    },
+    {
+     "address": "google_compute_instance_group.web",
+     "mode": "managed",
+     "type": "google_compute_instance_group",
+     "name": "web",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 2,
+     "values": {
+      "id": "projects/shop-example/zones/asia-southeast2-a/instanceGroups/web",
+      "instances": [
+       "https://www.googleapis.com/compute/v1/projects/shop-example/zones/asia-southeast2-a/instances/web-1",
+       "https://www.googleapis.com/compute/v1/projects/shop-example/zones/asia-southeast2-a/instances/web-2"
+      ],
+      "name": "web",
+      "self_link": "https://www.googleapis.com/compute/v1/projects/shop-example/zones/asia-southeast2-a/instanceGroups/web",
+      "size": 0,
+      "zone": "asia-southeast2-a"
+     },
+     "depends_on": [
+      "google_compute_instance.web",
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app"
+     ]
+    },
+    {
+     "address": "google_compute_network.shop",
+     "mode": "managed",
+     "type": "google_compute_network",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "auto_create_subnetworks": false,
+      "bgp_always_compare_med": false,
+      "id": "projects/shop-example/global/networks/shop",
+      "mtu": 0,
+      "name": "shop",
+      "self_link": "https://www.googleapis.com/compute/v1/projects/shop-example/global/networks/shop"
+     }
+    },
+    {
+     "address": "google_compute_router.shop",
+     "mode": "managed",
+     "type": "google_compute_router",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "deletion_policy": "ltwwabeh",
+      "id": "jzjhr2ob",
+      "name": "shop",
+      "network": "projects/shop-example/global/networks/shop",
+      "project": "kkocryat",
+      "region": "asia-southeast2",
+      "router_id": 0
+     },
+     "depends_on": [
+      "google_compute_network.shop"
+     ]
+    },
+    {
+     "address": "google_compute_router_nat.out",
+     "mode": "managed",
+     "type": "google_compute_router_nat",
+     "name": "out",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "enable_dynamic_port_allocation": false,
+      "enable_endpoint_independent_mapping": false,
+      "id": "cgc8q8jf",
+      "min_ports_per_vm": 0,
+      "name": "out",
+      "nat_ip_allocate_option": "AUTO_ONLY",
+      "region": "asia-southeast2",
+      "router": "shop",
+      "source_subnetwork_ip_ranges_to_nat": "ALL_SUBNETWORKS_ALL_IP_RANGES"
+     },
+     "depends_on": [
+      "google_compute_network.shop",
+      "google_compute_router.shop"
+     ]
+    },
+    {
+     "address": "google_compute_subnetwork.app",
+     "mode": "managed",
+     "type": "google_compute_subnetwork",
+     "name": "app",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "allow_subnet_cidr_routes_overlap": false,
+      "id": "projects/shop-example/regions/asia-southeast2/subnetworks/app",
+      "ip_cidr_range": "10.20.0.0/20",
+      "name": "app",
+      "network": "projects/shop-example/global/networks/shop",
+      "private_ip_google_access": false,
+      "region": "asia-southeast2",
+      "self_link": "https://www.googleapis.com/compute/v1/projects/shop-example/regions/asia-southeast2/subnetworks/app",
+      "subnetwork_id": 0
+     },
+     "depends_on": [
+      "google_compute_network.shop"
+     ]
+    },
+    {
+     "address": "google_compute_subnetwork.jobs",
+     "mode": "managed",
+     "type": "google_compute_subnetwork",
+     "name": "jobs",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "allow_subnet_cidr_routes_overlap": false,
+      "gateway_address": "jwiwzcgk",
+      "id": "projects/shop-example/regions/asia-southeast2/subnetworks/jobs",
+      "ip_cidr_range": "10.20.16.0/20",
+      "name": "jobs",
+      "network": "projects/shop-example/global/networks/shop",
+      "private_ip_google_access": false,
+      "purpose": "swdbicof",
+      "region": "asia-southeast2",
+      "self_link": "https://www.googleapis.com/compute/v1/projects/shop-example/regions/asia-southeast2/subnetworks/jobs",
+      "subnetwork_id": 0
+     },
+     "depends_on": [
+      "google_compute_network.shop"
+     ]
+    },
+    {
+     "address": "google_compute_target_http_proxy.edge",
+     "mode": "managed",
+     "type": "google_compute_target_http_proxy",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "id": "projects/shop-example/global/targetHttpProxies/edge",
+      "name": "edge",
+      "proxy_bind": false,
+      "proxy_id": 0,
+      "url_map": "projects/shop-example/global/urlMaps/edge"
+     },
+     "depends_on": [
+      "google_compute_backend_service.web",
+      "google_compute_instance.web",
+      "google_compute_instance_group.web",
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app",
+      "google_compute_url_map.edge"
+     ]
+    },
+    {
+     "address": "google_compute_url_map.edge",
+     "mode": "managed",
+     "type": "google_compute_url_map",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "default_service": "projects/shop-example/global/backendServices/web",
+      "id": "projects/shop-example/global/urlMaps/edge",
+      "map_id": 0,
+      "name": "edge"
+     },
+     "depends_on": [
+      "google_compute_backend_service.web",
+      "google_compute_instance.web",
+      "google_compute_instance_group.web",
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app"
+     ]
+    },
+    {
+     "address": "google_container_cluster.jobs",
+     "mode": "managed",
+     "type": "google_container_cluster",
+     "name": "jobs",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 2,
+     "values": {
+      "default_max_pods_per_node": 0,
+      "enable_intranode_visibility": false,
+      "enable_l4_ilb_subsetting": false,
+      "id": "projects/shop-example/locations/asia-southeast2/clusters/jobs",
+      "initial_node_count": 1,
+      "location": "asia-southeast2",
+      "name": "jobs",
+      "network": "projects/shop-example/global/networks/shop",
+      "remove_default_node_pool": true,
+      "subnetwork": "projects/shop-example/regions/asia-southeast2/subnetworks/jobs"
+     },
+     "depends_on": [
+      "google_compute_network.shop",
+      "google_compute_subnetwork.jobs"
+     ]
+    },
+    {
+     "address": "google_container_node_pool.jobs",
+     "mode": "managed",
+     "type": "google_container_node_pool",
+     "name": "jobs",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 1,
+     "values": {
+      "cluster": "projects/shop-example/locations/asia-southeast2/clusters/jobs",
+      "id": "0j52gz9h",
+      "initial_node_count": 0,
+      "max_pods_per_node": 0,
+      "name": "jobs",
+      "node_count": 1
+     },
+     "depends_on": [
+      "google_compute_network.shop",
+      "google_compute_subnetwork.jobs",
+      "google_container_cluster.jobs"
+     ]
+    },
+    {
+     "address": "google_dns_managed_zone.shop",
+     "mode": "managed",
+     "type": "google_dns_managed_zone",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "dns_name": "shop.example.com.",
+      "id": "ocbzk3bq",
+      "managed_zone_id": 0,
+      "name": "shop"
+     }
+    },
+    {
+     "address": "google_dns_record_set.shop",
+     "mode": "managed",
+     "type": "google_dns_record_set",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "id": "615jkiaa",
+      "managed_zone": "shop",
+      "name": "shop.example.com.",
+      "project": "jpjtcmfk",
+      "rrdatas": [
+       "203.0.113.30"
+      ],
+      "ttl": 300,
+      "type": "A"
+     },
+     "depends_on": [
+      "google_compute_backend_service.web",
+      "google_compute_global_forwarding_rule.edge",
+      "google_compute_instance.web",
+      "google_compute_instance_group.web",
+      "google_compute_network.shop",
+      "google_compute_subnetwork.app",
+      "google_compute_target_http_proxy.edge",
+      "google_compute_url_map.edge",
+      "google_dns_managed_zone.shop"
+     ]
+    },
+    {
+     "address": "google_pubsub_topic.orders",
+     "mode": "managed",
+     "type": "google_pubsub_topic",
+     "name": "orders",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "id": "projects/shop-example/topics/orders",
+      "name": "orders"
+     }
+    },
+    {
+     "address": "google_redis_instance.sessions",
+     "mode": "managed",
+     "type": "google_redis_instance",
+     "name": "sessions",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "auth_string": "ghjlbrsu",
+      "authorized_network": "projects/shop-example/global/networks/shop",
+      "id": "c0b5ig72",
+      "memory_size_gb": 1,
+      "name": "sessions",
+      "port": 0,
+      "read_endpoint_port": 0,
+      "region": "asia-southeast2",
+      "replica_count": 0
+     },
+     "sensitive_values": {
+      "auth_string": true
+     },
+     "depends_on": [
+      "google_compute_network.shop"
+     ]
+    },
+    {
+     "address": "google_sql_database_instance.orders",
+     "mode": "managed",
+     "type": "google_sql_database_instance",
+     "name": "orders",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "connection_name": "shop-example:asia-southeast2:orders",
+      "database_version": "POSTGRES_16",
+      "encryption_confidential_mode": false,
+      "encryption_key_name": "hknlrvvp",
+      "enforce_new_sql_network_architecture": false,
+      "id": "0rwckf43",
+      "instance_type": "labmecgo",
+      "name": "orders",
+      "node_count": 0,
+      "project": "pqunvfzn",
+      "region": "asia-southeast2",
+      "self_link": "shhmqshf",
+      "settings": [
+       {
+        "connector_enforcement": "ldzglghd",
+        "data_disk_provisioned_iops": 0,
+        "data_disk_provisioned_throughput": 0,
+        "disk_size": 0,
+        "ip_configuration": [
+         {
+          "ipv4_enabled": false,
+          "private_network": "projects/shop-example/global/networks/shop"
+         }
+        ],
+        "replication_lag_max_seconds": 0,
+        "tier": "db-custom-2-7680",
+        "version": 0
+       }
+      ]
+     },
+     "sensitive_values": {
+      "root_password": true,
+      "server_ca_cert": true
+     },
+     "depends_on": [
+      "google_compute_network.shop"
+     ]
+    },
+    {
+     "address": "google_storage_bucket.assets",
+     "mode": "managed",
+     "type": "google_storage_bucket",
+     "name": "assets",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 4,
+     "values": {
+      "id": "895invd7",
+      "location": "ASIA-SOUTHEAST2",
+      "name": "shop-assets-example",
+      "project_number": 0,
+      "uniform_bucket_level_access": false
+     }
+    }
+   ]
+  }
+ }
+}

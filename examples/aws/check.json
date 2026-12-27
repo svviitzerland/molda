@@ -1,0 +1,93 @@
+{
+  "plays": [
+    {
+      "play": {
+        "name": "servers"
+      },
+      "tasks": [
+        {
+          "task": {
+            "name": "install nginx",
+            "action": "apt",
+            "id": "install nginx"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": false,
+              "action": "apt"
+            },
+            "web-2": {
+              "changed": false,
+              "action": "apt"
+            },
+            "old-mail": {
+              "changed": false,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "write the site for nginx",
+            "action": "template",
+            "id": "write the site for nginx"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": true,
+              "action": "template"
+            },
+            "web-2": {
+              "changed": true,
+              "action": "template"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "install nodejs",
+            "action": "apt",
+            "id": "install nodejs"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": false,
+              "action": "apt"
+            },
+            "web-2": {
+              "changed": true,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "install prometheus",
+            "action": "apt",
+            "id": "install prometheus"
+          },
+          "hosts": {
+            "old-mail": {
+              "changed": true,
+              "action": "apt"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "web-1": {
+      "changed": 1,
+      "ok": 3
+    },
+    "web-2": {
+      "changed": 2,
+      "ok": 3
+    },
+    "old-mail": {
+      "changed": 1,
+      "ok": 2
+    }
+  }
+}

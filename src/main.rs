@@ -3,7 +3,7 @@
 use clap::{Parser, Subcommand};
 use molda::model::{Change, Map};
 use molda::runner::vault;
-use molda::{demo_map, engine, web};
+use molda::{engine, web};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
@@ -117,8 +117,11 @@ enum What {
         #[arg(long, value_name = "FILE")]
         check: Option<PathBuf>,
     },
-    /// The example that comes with Molda. No cloud account needed.
+    /// The examples that come with Molda. No cloud account needed.
     Demo {
+        /// Which one to open first. aws, azure, google or hetzner.
+        #[arg(default_value = "aws")]
+        cloud: String,
         /// Show the example with its changes, as `molda plan` would.
         #[arg(long)]
         plan: bool,
@@ -140,8 +143,12 @@ fn main() {
 
 fn run(cli: &Cli, dir: PathBuf) -> i32 {
     match &cli.what {
-        Some(What::Demo { plan }) => {
-            let map = demo_map(*plan);
+        Some(What::Demo { cloud, plan }) => {
+            let Some(map) = molda::examples::map(cloud, *plan) else {
+                return fail(
+                    "There is no example of that name. Try aws, azure, google or hetzner.",
+                );
+            };
             if cli.json {
                 print_json(&map);
                 return 0;

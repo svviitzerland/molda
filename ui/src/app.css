@@ -1,0 +1,103 @@
+/* Calm, with the map as the only thing that asks for attention. */
+:root {
+  --ground: #f3f6fa;
+  --card: #ffffff;
+  --soft: #eef2f7;
+  --press: #dce3ec;
+  --text: #17202c;
+  --quiet: #5b6778;
+  --green: #12805a;
+  --amber: #a5660a;
+  --violet: #7043d6;
+  --red: #c9362d;
+  --steel: #56708f;
+  --halo: #ffffff;
+  --lift: 0 10px 34px rgb(30 45 70 / 0.14);
+  color-scheme: light;
+}
+:root[data-look='dark'] {
+  --ground: #0d1015;
+  --card: #1a2029;
+  --soft: #232b36;
+  --press: #323c4a;
+  --text: #eaeef4;
+  --quiet: #a0acbb;
+  --green: #1d8f65;
+  --amber: #b17213;
+  --violet: #7d55dc;
+  --red: #d2443b;
+  --steel: #5b7898;
+  --halo: #10151c;
+  --lift: 0 10px 34px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+#app { display: flex; flex-direction: column; }
+:focus-visible { outline: 2px solid #2f7de1; outline-offset: 2px; }
+
+header { display: flex; align-items: center; gap: 16px; padding: 14px 20px 4px; }
+.brand { font-size: 17px; letter-spacing: -0.01em; }
+.folder { color: var(--quiet); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.right { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+header button {
+  border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap;
+  background: none; color: var(--quiet); font: inherit; font-size: 13.5px; font-weight: 550;
+}
+header button:hover { color: var(--text); }
+.choice { display: flex; background: var(--soft); border-radius: 999px; padding: 3px; }
+.choice button { padding: 4px 13px; }
+.choice button[aria-pressed='true'] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgb(20 30 50 / 0.16); }
+.quiet[aria-pressed='true'] { background: var(--soft); color: var(--text); }
+.round { padding: 7px; display: grid; }
+header .pill { background: var(--text); color: var(--ground); font-weight: 650; padding: 7px 18px; margin-left: 4px; }
+header .pill:hover { color: var(--ground); opacity: 0.88; }
+header .run { background: var(--green); color: #fff; }
+header .run:hover { color: #fff; }
+/* Locked, and it has to look locked, because this is the button that changes
+   real servers. */
+header .pill:disabled { background: var(--soft); color: var(--quiet); opacity: 0.75; cursor: not-allowed; }
+
+.counts { margin: 0; padding: 2px 20px 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--quiet); min-height: 30px; }
+.counts .create, .counts .update, .counts .replace, .counts .delete, .counts .unknown { font-weight: 650; }
+.counts .create { color: var(--green); }
+.counts .update { color: var(--amber); }
+.counts .replace { color: var(--violet); }
+.counts .delete { color: var(--red); }
+.counts .unknown { color: var(--steel); }
+[data-look='dark'] .counts .create { color: #4fd3a0; }
+[data-look='dark'] .counts .update { color: #efb657; }
+[data-look='dark'] .counts .replace { color: #b49aff; }
+[data-look='dark'] .counts .delete { color: #ff8078; }
+[data-look='dark'] .counts .unknown { color: #a5bad2; }
+
+main { flex: 1; min-height: 0; position: relative; }
+main.busy { opacity: 0.7; transition: opacity 0.2s; }
+.tools { position: absolute; left: 16px; bottom: 16px; display: grid; background: var(--card); border-radius: 12px; padding: 3px; box-shadow: var(--lift); }
+.tools button { border: 0; background: none; color: var(--text); width: 32px; height: 32px; border-radius: 9px; cursor: pointer; font-size: 18px; line-height: 1; display: grid; place-items: center; }
+.tools button:hover { background: var(--soft); }
+.empty { text-align: center; color: var(--quiet); padding: 18vh 20px; }
+
+.locks { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 20px 12px; }
+.locks button { border: 0; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; padding: 7px 15px; background: color-mix(in srgb, var(--red) 13%, var(--card)); color: var(--text); }
+.locks button:hover { background: color-mix(in srgb, var(--red) 22%, var(--card)); }
+.locks .yes { background: color-mix(in srgb, var(--green) 16%, var(--card)); }
+
+.notes { margin: 0 20px 14px; background: var(--card); border-radius: 14px; padding: 10px 16px; font-size: 13px; color: var(--quiet); max-height: 18vh; overflow: auto; }
+.notes p { margin: 2px 0; }
+.notes .shut { color: var(--amber); font-weight: 600; }
+
+.log { margin: 0 20px 16px; max-height: 30vh; min-height: 60px; overflow: auto; background: var(--card); border-radius: 14px; padding: 12px 16px; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--quiet); }
+.log p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+
+@media (max-width: 900px) {
+  header { flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px 4px; }
+  .right { margin-left: 0; flex-wrap: wrap; }
+  .counts { padding: 2px 14px 8px; }
+}

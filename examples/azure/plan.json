@@ -1,0 +1,2295 @@
+{
+ "format_version": "1.2",
+ "terraform_version": "1.17.3",
+ "planned_values": {
+  "root_module": {
+   "resources": [
+    {
+     "address": "azurerm_application_gateway.edge",
+     "mode": "managed",
+     "type": "azurerm_application_gateway",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "backend_address_pool": [
+       {
+        "ip_addresses": [
+         "10.10.1.4",
+         "10.10.1.5"
+        ],
+        "name": "web"
+       }
+      ],
+      "backend_http_settings": [
+       {
+        "cookie_based_affinity": "Disabled",
+        "id": "1kno0qxj",
+        "name": "web",
+        "port": 8080,
+        "protocol": "Http"
+       }
+      ],
+      "frontend_ip_configuration": [
+       {
+        "id": "6kta95on",
+        "name": "public",
+        "private_ip_address": "xistmrqa",
+        "public_ip_address_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/publicIPAddresses/edge"
+       }
+      ],
+      "frontend_port": [
+       {
+        "id": "l4u9w54j",
+        "name": "http",
+        "port": 80
+       }
+      ],
+      "gateway_ip_configuration": [
+       {
+        "id": "r9qslz7f",
+        "name": "edge",
+        "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/edge"
+       }
+      ],
+      "http_listener": [
+       {
+        "frontend_ip_configuration_name": "public",
+        "frontend_port_name": "http",
+        "id": "fb3odzrs",
+        "name": "http",
+        "protocol": "Http"
+       }
+      ],
+      "id": "u9get6yb",
+      "location": "southeastasia",
+      "name": "edge",
+      "request_routing_rule": [
+       {
+        "backend_address_pool_name": "web",
+        "backend_http_settings_name": "web",
+        "http_listener_name": "http",
+        "id": "987ug2m9",
+        "name": "web",
+        "priority": 10,
+        "rule_type": "Basic"
+       }
+      ],
+      "resource_group_name": "shop",
+      "sku": [
+       {
+        "capacity": 2,
+        "name": "Standard_v2",
+        "tier": "Standard_v2"
+       }
+      ]
+     }
+    },
+    {
+     "address": "azurerm_linux_virtual_machine.web[0]",
+     "mode": "managed",
+     "type": "azurerm_linux_virtual_machine",
+     "name": "web",
+     "index": 0,
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "admin_ssh_key": [
+       {
+        "public_key": "ssh-rsa <your public key>",
+        "username": "shop"
+       }
+      ],
+      "admin_username": "shop",
+      "allow_extension_operations": false,
+      "disable_password_authentication": false,
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Compute/virtualMachines/web-1",
+      "location": "southeastasia",
+      "name": "web-1",
+      "network_interface_ids": [
+       "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-1"
+      ],
+      "os_disk": [
+       {
+        "caching": "ReadWrite",
+        "disk_size_gb": 0,
+        "id": "x415k24k",
+        "storage_account_type": "Standard_LRS"
+       }
+      ],
+      "patch_assessment_mode": "ncckuooz",
+      "private_ip_address": "10.10.1.4",
+      "provision_vm_agent": false,
+      "resource_group_name": "shop",
+      "size": "Standard_B2s",
+      "source_image_reference": [
+       {
+        "offer": "ubuntu-24_04-lts",
+        "publisher": "Canonical",
+        "sku": "server",
+        "version": "latest"
+       }
+      ],
+      "vm_agent_platform_updates_enabled": false,
+      "zone": "1"
+     }
+    },
+    {
+     "address": "azurerm_linux_virtual_machine.web[1]",
+     "mode": "managed",
+     "type": "azurerm_linux_virtual_machine",
+     "name": "web",
+     "index": 1,
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "admin_ssh_key": [
+       {
+        "public_key": "ssh-rsa <your public key>",
+        "username": "shop"
+       }
+      ],
+      "admin_username": "shop",
+      "allow_extension_operations": false,
+      "disable_password_authentication": false,
+      "disk_controller_type": "fngbvjxp",
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Compute/virtualMachines/web-2",
+      "location": "southeastasia",
+      "name": "web-2",
+      "network_interface_ids": [
+       "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-2"
+      ],
+      "os_disk": [
+       {
+        "caching": "ReadWrite",
+        "disk_size_gb": 0,
+        "id": "t7eemuzh",
+        "storage_account_type": "Standard_LRS"
+       }
+      ],
+      "private_ip_address": "10.10.1.5",
+      "provision_vm_agent": false,
+      "resource_group_name": "shop",
+      "size": "Standard_B2s",
+      "source_image_reference": [
+       {
+        "offer": "ubuntu-24_04-lts",
+        "publisher": "Canonical",
+        "sku": "server",
+        "version": "latest"
+       }
+      ],
+      "vm_agent_platform_updates_enabled": false,
+      "zone": "2"
+     }
+    },
+    {
+     "address": "azurerm_linux_virtual_machine.web[2]",
+     "mode": "managed",
+     "type": "azurerm_linux_virtual_machine",
+     "name": "web",
+     "index": 2,
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "admin_ssh_key": [
+       {
+        "public_key": "ssh-rsa <your public key>",
+        "username": "shop"
+       }
+      ],
+      "admin_username": "shop",
+      "location": "southeastasia",
+      "name": "web-3",
+      "os_disk": [
+       {
+        "caching": "ReadWrite",
+        "storage_account_type": "Standard_LRS"
+       }
+      ],
+      "resource_group_name": "shop",
+      "size": "Standard_B2s",
+      "source_image_reference": [
+       {
+        "offer": "ubuntu-24_04-lts",
+        "publisher": "Canonical",
+        "sku": "server",
+        "version": "latest"
+       }
+      ],
+      "zone": "3"
+     }
+    },
+    {
+     "address": "azurerm_log_analytics_workspace.shop",
+     "mode": "managed",
+     "type": "azurerm_log_analytics_workspace",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "h2rk2n23",
+      "location": "southeastasia",
+      "name": "shop-logs",
+      "resource_group_name": "shop",
+      "retention_in_days": 0
+     }
+    },
+    {
+     "address": "azurerm_managed_redis.sessions[0]",
+     "mode": "managed",
+     "type": "azurerm_managed_redis",
+     "name": "sessions",
+     "index": 0,
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "default_database": [
+       {}
+      ],
+      "location": "southeastasia",
+      "name": "shop-sessions",
+      "resource_group_name": "shop",
+      "sku_name": "Balanced_B0"
+     }
+    },
+    {
+     "address": "azurerm_network_interface.web[0]",
+     "mode": "managed",
+     "type": "azurerm_network_interface",
+     "name": "web",
+     "index": 0,
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-1",
+      "ip_configuration": [
+       {
+        "name": "main",
+        "primary": false,
+        "private_ip_address_allocation": "Dynamic",
+        "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+       }
+      ],
+      "location": "southeastasia",
+      "name": "web-1",
+      "private_ip_address": "10.10.1.4",
+      "resource_group_name": "shop",
+      "virtual_machine_id": "vzpnhldr"
+     }
+    },
+    {
+     "address": "azurerm_network_interface.web[1]",
+     "mode": "managed",
+     "type": "azurerm_network_interface",
+     "name": "web",
+     "index": 1,
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-2",
+      "ip_configuration": [
+       {
+        "name": "main",
+        "primary": false,
+        "private_ip_address_allocation": "Dynamic",
+        "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+       }
+      ],
+      "location": "southeastasia",
+      "name": "web-2",
+      "private_ip_address": "10.10.1.5",
+      "resource_group_name": "shop"
+     }
+    },
+    {
+     "address": "azurerm_network_interface.web[2]",
+     "mode": "managed",
+     "type": "azurerm_network_interface",
+     "name": "web",
+     "index": 2,
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "ip_configuration": [
+       {
+        "name": "main",
+        "private_ip_address_allocation": "Dynamic",
+        "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+       }
+      ],
+      "location": "southeastasia",
+      "name": "web-3",
+      "resource_group_name": "shop"
+     }
+    },
+    {
+     "address": "azurerm_network_security_group.app",
+     "mode": "managed",
+     "type": "azurerm_network_security_group",
+     "name": "app",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkSecurityGroups/app",
+      "location": "southeastasia",
+      "name": "app",
+      "resource_group_name": "shop"
+     }
+    },
+    {
+     "address": "azurerm_postgresql_flexible_server.orders",
+     "mode": "managed",
+     "type": "azurerm_postgresql_flexible_server",
+     "name": "orders",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "backup_retention_days": 0,
+      "delegated_subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/data",
+      "id": "kkeh97qs",
+      "location": "southeastasia",
+      "name": "shop-orders",
+      "private_dns_zone_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/privateDnsZones/shop.postgres.database.azure.com",
+      "public_network_access_enabled": false,
+      "resource_group_name": "shop",
+      "sku_name": "GP_Standard_D2s_v3",
+      "storage_iops": 0,
+      "storage_mb": 0,
+      "storage_throughput": 0,
+      "version": "16",
+      "zone": "1"
+     }
+    },
+    {
+     "address": "azurerm_private_dns_zone.data",
+     "mode": "managed",
+     "type": "azurerm_private_dns_zone",
+     "name": "data",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/privateDnsZones/shop.postgres.database.azure.com",
+      "max_number_of_record_sets": 0,
+      "max_number_of_virtual_network_links": 0,
+      "max_number_of_virtual_network_links_with_registration": 0,
+      "name": "shop.postgres.database.azure.com",
+      "number_of_record_sets": 0,
+      "resource_group_name": "shop"
+     }
+    },
+    {
+     "address": "azurerm_public_ip.edge",
+     "mode": "managed",
+     "type": "azurerm_public_ip",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "allocation_method": "Static",
+      "fqdn": "drnagwfx",
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/publicIPAddresses/edge",
+      "ip_address": "203.0.113.20",
+      "location": "southeastasia",
+      "name": "edge",
+      "resource_group_name": "shop"
+     }
+    },
+    {
+     "address": "azurerm_resource_group.shop",
+     "mode": "managed",
+     "type": "azurerm_resource_group",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop",
+      "location": "southeastasia",
+      "name": "shop"
+     }
+    },
+    {
+     "address": "azurerm_servicebus_namespace.orders",
+     "mode": "managed",
+     "type": "azurerm_servicebus_namespace",
+     "name": "orders",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "w4rj0c2t",
+      "location": "southeastasia",
+      "name": "shop-orders",
+      "resource_group_name": "shop",
+      "sku": "Standard"
+     }
+    },
+    {
+     "address": "azurerm_storage_account.assets",
+     "mode": "managed",
+     "type": "azurerm_storage_account",
+     "name": "assets",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "account_replication_type": "LRS",
+      "account_replication_type_migration_in_progress": false,
+      "account_tier": "Standard",
+      "id": "pmiarfod",
+      "large_file_share_enabled": false,
+      "location": "southeastasia",
+      "name": "shopassets",
+      "primary_file_internet_host": "qieyhacr",
+      "public_network_access_enabled": false,
+      "resource_group_name": "shop",
+      "secondary_blob_microsoft_endpoint": "bmvsgzaf",
+      "secondary_blob_microsoft_host": "stgnsiwm"
+     }
+    },
+    {
+     "address": "azurerm_subnet.app",
+     "mode": "managed",
+     "type": "azurerm_subnet",
+     "name": "app",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "address_prefixes": [
+       "10.10.1.0/24"
+      ],
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app",
+      "name": "app",
+      "network_security_group_id": "ohklvkfa",
+      "resource_group_name": "shop",
+      "virtual_network_name": "shop-net"
+     }
+    },
+    {
+     "address": "azurerm_subnet.data",
+     "mode": "managed",
+     "type": "azurerm_subnet",
+     "name": "data",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "address_prefixes": [
+       "10.10.2.0/24"
+      ],
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/data",
+      "name": "data",
+      "resource_group_name": "shop",
+      "virtual_network_name": "shop-net"
+     }
+    },
+    {
+     "address": "azurerm_subnet.edge",
+     "mode": "managed",
+     "type": "azurerm_subnet",
+     "name": "edge",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "address_prefixes": [
+       "10.10.0.0/24"
+      ],
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/edge",
+      "name": "edge",
+      "resource_group_name": "shop",
+      "virtual_network_name": "shop-net"
+     }
+    },
+    {
+     "address": "azurerm_subnet_network_security_group_association.app",
+     "mode": "managed",
+     "type": "azurerm_subnet_network_security_group_association",
+     "name": "app",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "id": "z99e4de6",
+      "network_security_group_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkSecurityGroups/app",
+      "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+     }
+    },
+    {
+     "address": "azurerm_virtual_network.shop",
+     "mode": "managed",
+     "type": "azurerm_virtual_network",
+     "name": "shop",
+     "provider_name": "registry.terraform.io/hashicorp/azurerm",
+     "values": {
+      "address_space": [
+       "10.10.0.0/16"
+      ],
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net",
+      "location": "southeastasia",
+      "name": "shop-net",
+      "resource_group_name": "shop"
+     }
+    }
+   ]
+  }
+ },
+ "resource_changes": [
+  {
+   "address": "azurerm_application_gateway.edge",
+   "mode": "managed",
+   "type": "azurerm_application_gateway",
+   "name": "edge",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "update"
+    ],
+    "before": {
+     "backend_address_pool": [
+      {
+       "id": "wbzc8xts",
+       "ip_addresses": [
+        "10.10.1.4",
+        "10.10.1.5"
+       ],
+       "name": "web"
+      }
+     ],
+     "backend_http_settings": [
+      {
+       "cookie_based_affinity": "Disabled",
+       "id": "1kno0qxj",
+       "name": "web",
+       "port": 8080,
+       "protocol": "Http"
+      }
+     ],
+     "frontend_ip_configuration": [
+      {
+       "id": "6kta95on",
+       "name": "public",
+       "private_ip_address": "xistmrqa",
+       "public_ip_address_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/publicIPAddresses/edge"
+      }
+     ],
+     "frontend_port": [
+      {
+       "id": "l4u9w54j",
+       "name": "http",
+       "port": 80
+      }
+     ],
+     "gateway_ip_configuration": [
+      {
+       "id": "r9qslz7f",
+       "name": "edge",
+       "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/edge"
+      }
+     ],
+     "http_listener": [
+      {
+       "frontend_ip_configuration_name": "public",
+       "frontend_port_name": "http",
+       "id": "fb3odzrs",
+       "name": "http",
+       "protocol": "Http"
+      }
+     ],
+     "id": "u9get6yb",
+     "location": "southeastasia",
+     "name": "edge",
+     "request_routing_rule": [
+      {
+       "backend_address_pool_name": "web",
+       "backend_http_settings_name": "web",
+       "http_listener_name": "http",
+       "id": "987ug2m9",
+       "name": "web",
+       "priority": 10,
+       "rule_type": "Basic"
+      }
+     ],
+     "resource_group_name": "shop",
+     "sku": [
+      {
+       "capacity": 2,
+       "name": "Standard_v2",
+       "tier": "Standard_v2"
+      }
+     ]
+    },
+    "after": {
+     "backend_address_pool": [
+      {
+       "ip_addresses": [
+        "10.10.1.4",
+        "10.10.1.5"
+       ],
+       "name": "web"
+      }
+     ],
+     "backend_http_settings": [
+      {
+       "cookie_based_affinity": "Disabled",
+       "id": "1kno0qxj",
+       "name": "web",
+       "port": 8080,
+       "protocol": "Http"
+      }
+     ],
+     "frontend_ip_configuration": [
+      {
+       "id": "6kta95on",
+       "name": "public",
+       "private_ip_address": "xistmrqa",
+       "public_ip_address_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/publicIPAddresses/edge"
+      }
+     ],
+     "frontend_port": [
+      {
+       "id": "l4u9w54j",
+       "name": "http",
+       "port": 80
+      }
+     ],
+     "gateway_ip_configuration": [
+      {
+       "id": "r9qslz7f",
+       "name": "edge",
+       "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/edge"
+      }
+     ],
+     "http_listener": [
+      {
+       "frontend_ip_configuration_name": "public",
+       "frontend_port_name": "http",
+       "id": "fb3odzrs",
+       "name": "http",
+       "protocol": "Http"
+      }
+     ],
+     "id": "u9get6yb",
+     "location": "southeastasia",
+     "name": "edge",
+     "request_routing_rule": [
+      {
+       "backend_address_pool_name": "web",
+       "backend_http_settings_name": "web",
+       "http_listener_name": "http",
+       "id": "987ug2m9",
+       "name": "web",
+       "priority": 10,
+       "rule_type": "Basic"
+      }
+     ],
+     "resource_group_name": "shop",
+     "sku": [
+      {
+       "capacity": 2,
+       "name": "Standard_v2",
+       "tier": "Standard_v2"
+      }
+     ]
+    },
+    "after_unknown": {
+     "backend_address_pool": [
+      {
+       "ip_addresses": [
+        null,
+        null,
+        true
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "address": "azurerm_linux_virtual_machine.web[0]",
+   "mode": "managed",
+   "type": "azurerm_linux_virtual_machine",
+   "name": "web",
+   "index": 0,
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_linux_virtual_machine.web[1]",
+   "mode": "managed",
+   "type": "azurerm_linux_virtual_machine",
+   "name": "web",
+   "index": 1,
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_linux_virtual_machine.web[2]",
+   "mode": "managed",
+   "type": "azurerm_linux_virtual_machine",
+   "name": "web",
+   "index": 2,
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "admin_ssh_key": [
+      {
+       "public_key": "ssh-rsa <your public key>",
+       "username": "shop"
+      }
+     ],
+     "admin_username": "shop",
+     "location": "southeastasia",
+     "name": "web-3",
+     "os_disk": [
+      {
+       "caching": "ReadWrite",
+       "storage_account_type": "Standard_LRS"
+      }
+     ],
+     "resource_group_name": "shop",
+     "size": "Standard_B2s",
+     "source_image_reference": [
+      {
+       "offer": "ubuntu-24_04-lts",
+       "publisher": "Canonical",
+       "sku": "server",
+       "version": "latest"
+      }
+     ],
+     "zone": "3"
+    },
+    "after_unknown": {
+     "allow_extension_operations": true,
+     "computer_name": true,
+     "disable_password_authentication": true,
+     "disk_controller_type": true,
+     "id": true,
+     "network_interface_ids": [
+      true
+     ],
+     "os_disk": [
+      {
+       "disk_size_gb": true,
+       "id": true,
+       "name": true
+      }
+     ],
+     "os_managed_disk_id": true,
+     "patch_assessment_mode": true,
+     "patch_mode": true,
+     "private_ip_address": true,
+     "private_ip_addresses": true,
+     "provision_vm_agent": true,
+     "public_ip_address": true,
+     "public_ip_addresses": true,
+     "virtual_machine_id": true,
+     "vm_agent_platform_updates_enabled": true
+    }
+   }
+  },
+  {
+   "address": "azurerm_log_analytics_workspace.shop",
+   "mode": "managed",
+   "type": "azurerm_log_analytics_workspace",
+   "name": "shop",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_managed_redis.sessions[0]",
+   "mode": "managed",
+   "type": "azurerm_managed_redis",
+   "name": "sessions",
+   "index": 0,
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "default_database": [
+      {}
+     ],
+     "location": "southeastasia",
+     "name": "shop-sessions",
+     "resource_group_name": "shop",
+     "sku_name": "Balanced_B0"
+    },
+    "after_unknown": {
+     "default_database": [
+      {
+       "id": true,
+       "port": true,
+       "primary_access_key": true,
+       "secondary_access_key": true
+      }
+     ],
+     "hostname": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "azurerm_network_interface.web[0]",
+   "mode": "managed",
+   "type": "azurerm_network_interface",
+   "name": "web",
+   "index": 0,
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_network_interface.web[1]",
+   "mode": "managed",
+   "type": "azurerm_network_interface",
+   "name": "web",
+   "index": 1,
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_network_interface.web[2]",
+   "mode": "managed",
+   "type": "azurerm_network_interface",
+   "name": "web",
+   "index": 2,
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "ip_configuration": [
+      {
+       "name": "main",
+       "private_ip_address_allocation": "Dynamic",
+       "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+      }
+     ],
+     "location": "southeastasia",
+     "name": "web-3",
+     "resource_group_name": "shop"
+    },
+    "after_unknown": {
+     "applied_dns_servers": true,
+     "id": true,
+     "internal_domain_name_suffix": true,
+     "ip_configuration": [
+      {
+       "gateway_load_balancer_frontend_ip_configuration_id": true,
+       "primary": true,
+       "private_ip_address": true
+      }
+     ],
+     "mac_address": true,
+     "private_ip_address": true,
+     "private_ip_addresses": true,
+     "virtual_machine_id": true
+    }
+   }
+  },
+  {
+   "address": "azurerm_network_security_group.app",
+   "mode": "managed",
+   "type": "azurerm_network_security_group",
+   "name": "app",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_postgresql_flexible_server.orders",
+   "mode": "managed",
+   "type": "azurerm_postgresql_flexible_server",
+   "name": "orders",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_private_dns_zone.data",
+   "mode": "managed",
+   "type": "azurerm_private_dns_zone",
+   "name": "data",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_public_ip.edge",
+   "mode": "managed",
+   "type": "azurerm_public_ip",
+   "name": "edge",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_resource_group.shop",
+   "mode": "managed",
+   "type": "azurerm_resource_group",
+   "name": "shop",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_servicebus_namespace.orders",
+   "mode": "managed",
+   "type": "azurerm_servicebus_namespace",
+   "name": "orders",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_storage_account.assets",
+   "mode": "managed",
+   "type": "azurerm_storage_account",
+   "name": "assets",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_subnet.app",
+   "mode": "managed",
+   "type": "azurerm_subnet",
+   "name": "app",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_subnet.data",
+   "mode": "managed",
+   "type": "azurerm_subnet",
+   "name": "data",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_subnet.edge",
+   "mode": "managed",
+   "type": "azurerm_subnet",
+   "name": "edge",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_subnet_network_security_group_association.app",
+   "mode": "managed",
+   "type": "azurerm_subnet_network_security_group_association",
+   "name": "app",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  },
+  {
+   "address": "azurerm_virtual_network.shop",
+   "mode": "managed",
+   "type": "azurerm_virtual_network",
+   "name": "shop",
+   "provider_name": "registry.terraform.io/hashicorp/azurerm",
+   "change": {
+    "actions": [
+     "no-op"
+    ]
+   }
+  }
+ ],
+ "prior_state": {
+  "format_version": "1.0",
+  "terraform_version": "1.17.3",
+  "values": {
+   "root_module": {
+    "resources": [
+     {
+      "address": "azurerm_application_gateway.edge",
+      "mode": "managed",
+      "type": "azurerm_application_gateway",
+      "name": "edge",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "backend_address_pool": [
+        {
+         "id": "wbzc8xts",
+         "ip_addresses": [
+          "10.10.1.4",
+          "10.10.1.5"
+         ],
+         "name": "web"
+        }
+       ],
+       "backend_http_settings": [
+        {
+         "cookie_based_affinity": "Disabled",
+         "id": "1kno0qxj",
+         "name": "web",
+         "port": 8080,
+         "protocol": "Http"
+        }
+       ],
+       "frontend_ip_configuration": [
+        {
+         "id": "6kta95on",
+         "name": "public",
+         "private_ip_address": "xistmrqa",
+         "public_ip_address_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/publicIPAddresses/edge"
+        }
+       ],
+       "frontend_port": [
+        {
+         "id": "l4u9w54j",
+         "name": "http",
+         "port": 80
+        }
+       ],
+       "gateway_ip_configuration": [
+        {
+         "id": "r9qslz7f",
+         "name": "edge",
+         "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/edge"
+        }
+       ],
+       "http_listener": [
+        {
+         "frontend_ip_configuration_name": "public",
+         "frontend_port_name": "http",
+         "id": "fb3odzrs",
+         "name": "http",
+         "protocol": "Http"
+        }
+       ],
+       "id": "u9get6yb",
+       "location": "southeastasia",
+       "name": "edge",
+       "request_routing_rule": [
+        {
+         "backend_address_pool_name": "web",
+         "backend_http_settings_name": "web",
+         "http_listener_name": "http",
+         "id": "987ug2m9",
+         "name": "web",
+         "priority": 10,
+         "rule_type": "Basic"
+        }
+       ],
+       "resource_group_name": "shop",
+       "sku": [
+        {
+         "capacity": 2,
+         "name": "Standard_v2",
+         "tier": "Standard_v2"
+        }
+       ]
+      },
+      "depends_on": [
+       "azurerm_network_interface.web",
+       "azurerm_public_ip.edge",
+       "azurerm_resource_group.shop",
+       "azurerm_subnet.app",
+       "azurerm_subnet.edge",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_linux_virtual_machine.web[0]",
+      "mode": "managed",
+      "type": "azurerm_linux_virtual_machine",
+      "name": "web",
+      "index": 0,
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "admin_ssh_key": [
+        {
+         "public_key": "ssh-rsa <your public key>",
+         "username": "shop"
+        }
+       ],
+       "admin_username": "shop",
+       "allow_extension_operations": false,
+       "disable_password_authentication": false,
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Compute/virtualMachines/web-1",
+       "location": "southeastasia",
+       "name": "web-1",
+       "network_interface_ids": [
+        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-1"
+       ],
+       "os_disk": [
+        {
+         "caching": "ReadWrite",
+         "disk_size_gb": 0,
+         "id": "x415k24k",
+         "storage_account_type": "Standard_LRS"
+        }
+       ],
+       "patch_assessment_mode": "ncckuooz",
+       "private_ip_address": "10.10.1.4",
+       "provision_vm_agent": false,
+       "resource_group_name": "shop",
+       "size": "Standard_B2s",
+       "source_image_reference": [
+        {
+         "offer": "ubuntu-24_04-lts",
+         "publisher": "Canonical",
+         "sku": "server",
+         "version": "latest"
+        }
+       ],
+       "vm_agent_platform_updates_enabled": false,
+       "zone": "1"
+      },
+      "sensitive_values": {
+       "admin_password": true,
+       "custom_data": true
+      },
+      "depends_on": [
+       "azurerm_network_interface.web",
+       "azurerm_resource_group.shop",
+       "azurerm_subnet.app",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_linux_virtual_machine.web[1]",
+      "mode": "managed",
+      "type": "azurerm_linux_virtual_machine",
+      "name": "web",
+      "index": 1,
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "admin_ssh_key": [
+        {
+         "public_key": "ssh-rsa <your public key>",
+         "username": "shop"
+        }
+       ],
+       "admin_username": "shop",
+       "allow_extension_operations": false,
+       "disable_password_authentication": false,
+       "disk_controller_type": "fngbvjxp",
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Compute/virtualMachines/web-2",
+       "location": "southeastasia",
+       "name": "web-2",
+       "network_interface_ids": [
+        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-2"
+       ],
+       "os_disk": [
+        {
+         "caching": "ReadWrite",
+         "disk_size_gb": 0,
+         "id": "t7eemuzh",
+         "storage_account_type": "Standard_LRS"
+        }
+       ],
+       "private_ip_address": "10.10.1.5",
+       "provision_vm_agent": false,
+       "resource_group_name": "shop",
+       "size": "Standard_B2s",
+       "source_image_reference": [
+        {
+         "offer": "ubuntu-24_04-lts",
+         "publisher": "Canonical",
+         "sku": "server",
+         "version": "latest"
+        }
+       ],
+       "vm_agent_platform_updates_enabled": false,
+       "zone": "2"
+      },
+      "sensitive_values": {
+       "admin_password": true,
+       "custom_data": true
+      },
+      "depends_on": [
+       "azurerm_network_interface.web",
+       "azurerm_resource_group.shop",
+       "azurerm_subnet.app",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_log_analytics_workspace.shop",
+      "mode": "managed",
+      "type": "azurerm_log_analytics_workspace",
+      "name": "shop",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 3,
+      "values": {
+       "id": "h2rk2n23",
+       "location": "southeastasia",
+       "name": "shop-logs",
+       "resource_group_name": "shop",
+       "retention_in_days": 0
+      },
+      "sensitive_values": {
+       "primary_shared_key": true,
+       "secondary_shared_key": true
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop"
+      ]
+     },
+     {
+      "address": "azurerm_network_interface.web[0]",
+      "mode": "managed",
+      "type": "azurerm_network_interface",
+      "name": "web",
+      "index": 0,
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-1",
+       "ip_configuration": [
+        {
+         "name": "main",
+         "primary": false,
+         "private_ip_address_allocation": "Dynamic",
+         "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+        }
+       ],
+       "location": "southeastasia",
+       "name": "web-1",
+       "private_ip_address": "10.10.1.4",
+       "resource_group_name": "shop",
+       "virtual_machine_id": "vzpnhldr"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop",
+       "azurerm_subnet.app",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_network_interface.web[1]",
+      "mode": "managed",
+      "type": "azurerm_network_interface",
+      "name": "web",
+      "index": 1,
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkInterfaces/web-2",
+       "ip_configuration": [
+        {
+         "name": "main",
+         "primary": false,
+         "private_ip_address_allocation": "Dynamic",
+         "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+        }
+       ],
+       "location": "southeastasia",
+       "name": "web-2",
+       "private_ip_address": "10.10.1.5",
+       "resource_group_name": "shop"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop",
+       "azurerm_subnet.app",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_network_security_group.app",
+      "mode": "managed",
+      "type": "azurerm_network_security_group",
+      "name": "app",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkSecurityGroups/app",
+       "location": "southeastasia",
+       "name": "app",
+       "resource_group_name": "shop"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop"
+      ]
+     },
+     {
+      "address": "azurerm_postgresql_flexible_server.orders",
+      "mode": "managed",
+      "type": "azurerm_postgresql_flexible_server",
+      "name": "orders",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "backup_retention_days": 0,
+       "delegated_subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/data",
+       "id": "kkeh97qs",
+       "location": "southeastasia",
+       "name": "shop-orders",
+       "private_dns_zone_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/privateDnsZones/shop.postgres.database.azure.com",
+       "public_network_access_enabled": false,
+       "resource_group_name": "shop",
+       "sku_name": "GP_Standard_D2s_v3",
+       "storage_iops": 0,
+       "storage_mb": 0,
+       "storage_throughput": 0,
+       "version": "16",
+       "zone": "1"
+      },
+      "sensitive_values": {
+       "administrator_password": true
+      },
+      "depends_on": [
+       "azurerm_private_dns_zone.data",
+       "azurerm_resource_group.shop",
+       "azurerm_subnet.data",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_private_dns_zone.data",
+      "mode": "managed",
+      "type": "azurerm_private_dns_zone",
+      "name": "data",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/privateDnsZones/shop.postgres.database.azure.com",
+       "max_number_of_record_sets": 0,
+       "max_number_of_virtual_network_links": 0,
+       "max_number_of_virtual_network_links_with_registration": 0,
+       "name": "shop.postgres.database.azure.com",
+       "number_of_record_sets": 0,
+       "resource_group_name": "shop"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop"
+      ]
+     },
+     {
+      "address": "azurerm_public_ip.edge",
+      "mode": "managed",
+      "type": "azurerm_public_ip",
+      "name": "edge",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "allocation_method": "Static",
+       "fqdn": "drnagwfx",
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/publicIPAddresses/edge",
+       "ip_address": "203.0.113.20",
+       "location": "southeastasia",
+       "name": "edge",
+       "resource_group_name": "shop"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop"
+      ]
+     },
+     {
+      "address": "azurerm_resource_group.shop",
+      "mode": "managed",
+      "type": "azurerm_resource_group",
+      "name": "shop",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop",
+       "location": "southeastasia",
+       "name": "shop"
+      }
+     },
+     {
+      "address": "azurerm_servicebus_namespace.orders",
+      "mode": "managed",
+      "type": "azurerm_servicebus_namespace",
+      "name": "orders",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 1,
+      "values": {
+       "id": "w4rj0c2t",
+       "location": "southeastasia",
+       "name": "shop-orders",
+       "resource_group_name": "shop",
+       "sku": "Standard"
+      },
+      "sensitive_values": {
+       "default_primary_connection_string": true,
+       "default_primary_key": true,
+       "default_secondary_connection_string": true,
+       "default_secondary_key": true
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop"
+      ]
+     },
+     {
+      "address": "azurerm_storage_account.assets",
+      "mode": "managed",
+      "type": "azurerm_storage_account",
+      "name": "assets",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 4,
+      "values": {
+       "account_replication_type": "LRS",
+       "account_replication_type_migration_in_progress": false,
+       "account_tier": "Standard",
+       "id": "pmiarfod",
+       "large_file_share_enabled": false,
+       "location": "southeastasia",
+       "name": "shopassets",
+       "primary_file_internet_host": "qieyhacr",
+       "public_network_access_enabled": false,
+       "resource_group_name": "shop",
+       "secondary_blob_microsoft_endpoint": "bmvsgzaf",
+       "secondary_blob_microsoft_host": "stgnsiwm"
+      },
+      "sensitive_values": {
+       "primary_access_key": true,
+       "primary_blob_connection_string": true,
+       "primary_connection_string": true,
+       "secondary_access_key": true,
+       "secondary_blob_connection_string": true,
+       "secondary_connection_string": true
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop"
+      ]
+     },
+     {
+      "address": "azurerm_subnet.app",
+      "mode": "managed",
+      "type": "azurerm_subnet",
+      "name": "app",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "address_prefixes": [
+        "10.10.1.0/24"
+       ],
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app",
+       "name": "app",
+       "network_security_group_id": "ohklvkfa",
+       "resource_group_name": "shop",
+       "virtual_network_name": "shop-net"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_subnet.data",
+      "mode": "managed",
+      "type": "azurerm_subnet",
+      "name": "data",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "address_prefixes": [
+        "10.10.2.0/24"
+       ],
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/data",
+       "name": "data",
+       "resource_group_name": "shop",
+       "virtual_network_name": "shop-net"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_subnet.edge",
+      "mode": "managed",
+      "type": "azurerm_subnet",
+      "name": "edge",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "address_prefixes": [
+        "10.10.0.0/24"
+       ],
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/edge",
+       "name": "edge",
+       "resource_group_name": "shop",
+       "virtual_network_name": "shop-net"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_subnet_network_security_group_association.app",
+      "mode": "managed",
+      "type": "azurerm_subnet_network_security_group_association",
+      "name": "app",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "id": "z99e4de6",
+       "network_security_group_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/networkSecurityGroups/app",
+       "subnet_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net/subnets/app"
+      },
+      "depends_on": [
+       "azurerm_network_security_group.app",
+       "azurerm_resource_group.shop",
+       "azurerm_subnet.app",
+       "azurerm_virtual_network.shop"
+      ]
+     },
+     {
+      "address": "azurerm_virtual_network.shop",
+      "mode": "managed",
+      "type": "azurerm_virtual_network",
+      "name": "shop",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "schema_version": 0,
+      "values": {
+       "address_space": [
+        "10.10.0.0/16"
+       ],
+       "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Network/virtualNetworks/shop-net",
+       "location": "southeastasia",
+       "name": "shop-net",
+       "resource_group_name": "shop"
+      },
+      "depends_on": [
+       "azurerm_resource_group.shop"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "configuration": {
+  "provider_config": {
+   "azurerm": {
+    "name": "azurerm",
+    "full_name": "registry.terraform.io/hashicorp/azurerm",
+    "expressions": {}
+   }
+  },
+  "root_module": {
+   "resources": [
+    {
+     "address": "azurerm_application_gateway.edge",
+     "mode": "managed",
+     "type": "azurerm_application_gateway",
+     "name": "edge",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "backend_address_pool": [
+       {
+        "ip_addresses": {
+         "references": [
+          "azurerm_network_interface.web"
+         ]
+        },
+        "name": {
+         "constant_value": "web"
+        }
+       }
+      ],
+      "backend_http_settings": [
+       {
+        "cookie_based_affinity": {
+         "constant_value": "Disabled"
+        },
+        "name": {
+         "constant_value": "web"
+        },
+        "port": {
+         "constant_value": 8080
+        },
+        "protocol": {
+         "constant_value": "Http"
+        }
+       }
+      ],
+      "frontend_ip_configuration": [
+       {
+        "name": {
+         "constant_value": "public"
+        },
+        "public_ip_address_id": {
+         "references": [
+          "azurerm_public_ip.edge.id",
+          "azurerm_public_ip.edge"
+         ]
+        }
+       }
+      ],
+      "frontend_port": [
+       {
+        "name": {
+         "constant_value": "http"
+        },
+        "port": {
+         "constant_value": 80
+        }
+       }
+      ],
+      "gateway_ip_configuration": [
+       {
+        "name": {
+         "constant_value": "edge"
+        },
+        "subnet_id": {
+         "references": [
+          "azurerm_subnet.edge.id",
+          "azurerm_subnet.edge"
+         ]
+        }
+       }
+      ],
+      "http_listener": [
+       {
+        "frontend_ip_configuration_name": {
+         "constant_value": "public"
+        },
+        "frontend_port_name": {
+         "constant_value": "http"
+        },
+        "name": {
+         "constant_value": "http"
+        },
+        "protocol": {
+         "constant_value": "Http"
+        }
+       }
+      ],
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "edge"
+      },
+      "request_routing_rule": [
+       {
+        "backend_address_pool_name": {
+         "constant_value": "web"
+        },
+        "backend_http_settings_name": {
+         "constant_value": "web"
+        },
+        "http_listener_name": {
+         "constant_value": "http"
+        },
+        "name": {
+         "constant_value": "web"
+        },
+        "priority": {
+         "constant_value": 10
+        },
+        "rule_type": {
+         "constant_value": "Basic"
+        }
+       }
+      ],
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "sku": [
+       {
+        "capacity": {
+         "constant_value": 2
+        },
+        "name": {
+         "constant_value": "Standard_v2"
+        },
+        "tier": {
+         "constant_value": "Standard_v2"
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_linux_virtual_machine.web",
+     "mode": "managed",
+     "type": "azurerm_linux_virtual_machine",
+     "name": "web",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "admin_ssh_key": [
+       {
+        "public_key": {
+         "references": [
+          "var.ssh_public_key"
+         ]
+        },
+        "username": {
+         "constant_value": "shop"
+        }
+       }
+      ],
+      "admin_username": {
+       "constant_value": "shop"
+      },
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "references": [
+        "count.index"
+       ]
+      },
+      "network_interface_ids": {
+       "references": [
+        "azurerm_network_interface.web",
+        "count.index"
+       ]
+      },
+      "os_disk": [
+       {
+        "caching": {
+         "constant_value": "ReadWrite"
+        },
+        "storage_account_type": {
+         "constant_value": "Standard_LRS"
+        }
+       }
+      ],
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "size": {
+       "constant_value": "Standard_B2s"
+      },
+      "source_image_reference": [
+       {
+        "offer": {
+         "constant_value": "ubuntu-24_04-lts"
+        },
+        "publisher": {
+         "constant_value": "Canonical"
+        },
+        "sku": {
+         "constant_value": "server"
+        },
+        "version": {
+         "constant_value": "latest"
+        }
+       }
+      ],
+      "zone": {
+       "references": [
+        "count.index"
+       ]
+      }
+     },
+     "schema_version": 0,
+     "count_expression": {
+      "references": [
+       "var.web_servers"
+      ]
+     }
+    },
+    {
+     "address": "azurerm_log_analytics_workspace.shop",
+     "mode": "managed",
+     "type": "azurerm_log_analytics_workspace",
+     "name": "shop",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "shop-logs"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      }
+     },
+     "schema_version": 3
+    },
+    {
+     "address": "azurerm_managed_redis.sessions",
+     "mode": "managed",
+     "type": "azurerm_managed_redis",
+     "name": "sessions",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "default_database": [
+       {}
+      ],
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "shop-sessions"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "sku_name": {
+       "constant_value": "Balanced_B0"
+      }
+     },
+     "schema_version": 0,
+     "count_expression": {
+      "references": [
+       "var.cache"
+      ]
+     }
+    },
+    {
+     "address": "azurerm_network_interface.web",
+     "mode": "managed",
+     "type": "azurerm_network_interface",
+     "name": "web",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "ip_configuration": [
+       {
+        "name": {
+         "constant_value": "main"
+        },
+        "private_ip_address_allocation": {
+         "constant_value": "Dynamic"
+        },
+        "subnet_id": {
+         "references": [
+          "azurerm_subnet.app.id",
+          "azurerm_subnet.app"
+         ]
+        }
+       }
+      ],
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "references": [
+        "count.index"
+       ]
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      }
+     },
+     "schema_version": 0,
+     "count_expression": {
+      "references": [
+       "var.web_servers"
+      ]
+     }
+    },
+    {
+     "address": "azurerm_network_security_group.app",
+     "mode": "managed",
+     "type": "azurerm_network_security_group",
+     "name": "app",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "app"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_postgresql_flexible_server.orders",
+     "mode": "managed",
+     "type": "azurerm_postgresql_flexible_server",
+     "name": "orders",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "delegated_subnet_id": {
+       "references": [
+        "azurerm_subnet.data.id",
+        "azurerm_subnet.data"
+       ]
+      },
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "shop-orders"
+      },
+      "private_dns_zone_id": {
+       "references": [
+        "azurerm_private_dns_zone.data.id",
+        "azurerm_private_dns_zone.data"
+       ]
+      },
+      "public_network_access_enabled": {
+       "constant_value": false
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "sku_name": {
+       "constant_value": "GP_Standard_D2s_v3"
+      },
+      "version": {
+       "constant_value": "16"
+      },
+      "zone": {
+       "constant_value": "1"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_private_dns_zone.data",
+     "mode": "managed",
+     "type": "azurerm_private_dns_zone",
+     "name": "data",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "name": {
+       "constant_value": "shop.postgres.database.azure.com"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_public_ip.edge",
+     "mode": "managed",
+     "type": "azurerm_public_ip",
+     "name": "edge",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "allocation_method": {
+       "constant_value": "Static"
+      },
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "edge"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_resource_group.shop",
+     "mode": "managed",
+     "type": "azurerm_resource_group",
+     "name": "shop",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "location": {
+       "constant_value": "southeastasia"
+      },
+      "name": {
+       "constant_value": "shop"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_servicebus_namespace.orders",
+     "mode": "managed",
+     "type": "azurerm_servicebus_namespace",
+     "name": "orders",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "shop-orders"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "sku": {
+       "constant_value": "Standard"
+      }
+     },
+     "schema_version": 1
+    },
+    {
+     "address": "azurerm_storage_account.assets",
+     "mode": "managed",
+     "type": "azurerm_storage_account",
+     "name": "assets",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "account_replication_type": {
+       "constant_value": "LRS"
+      },
+      "account_tier": {
+       "constant_value": "Standard"
+      },
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "shopassets"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      }
+     },
+     "schema_version": 4
+    },
+    {
+     "address": "azurerm_subnet.app",
+     "mode": "managed",
+     "type": "azurerm_subnet",
+     "name": "app",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "address_prefixes": {
+       "constant_value": [
+        "10.10.1.0/24"
+       ]
+      },
+      "name": {
+       "constant_value": "app"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "virtual_network_name": {
+       "references": [
+        "azurerm_virtual_network.shop.name",
+        "azurerm_virtual_network.shop"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_subnet.data",
+     "mode": "managed",
+     "type": "azurerm_subnet",
+     "name": "data",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "address_prefixes": {
+       "constant_value": [
+        "10.10.2.0/24"
+       ]
+      },
+      "name": {
+       "constant_value": "data"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "virtual_network_name": {
+       "references": [
+        "azurerm_virtual_network.shop.name",
+        "azurerm_virtual_network.shop"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_subnet.edge",
+     "mode": "managed",
+     "type": "azurerm_subnet",
+     "name": "edge",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "address_prefixes": {
+       "constant_value": [
+        "10.10.0.0/24"
+       ]
+      },
+      "name": {
+       "constant_value": "edge"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "virtual_network_name": {
+       "references": [
+        "azurerm_virtual_network.shop.name",
+        "azurerm_virtual_network.shop"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_subnet_network_security_group_association.app",
+     "mode": "managed",
+     "type": "azurerm_subnet_network_security_group_association",
+     "name": "app",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "network_security_group_id": {
+       "references": [
+        "azurerm_network_security_group.app.id",
+        "azurerm_network_security_group.app"
+       ]
+      },
+      "subnet_id": {
+       "references": [
+        "azurerm_subnet.app.id",
+        "azurerm_subnet.app"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "azurerm_virtual_network.shop",
+     "mode": "managed",
+     "type": "azurerm_virtual_network",
+     "name": "shop",
+     "provider_config_key": "azurerm",
+     "expressions": {
+      "address_space": {
+       "constant_value": [
+        "10.10.0.0/16"
+       ]
+      },
+      "location": {
+       "references": [
+        "azurerm_resource_group.shop.location",
+        "azurerm_resource_group.shop"
+       ]
+      },
+      "name": {
+       "constant_value": "shop-net"
+      },
+      "resource_group_name": {
+       "references": [
+        "azurerm_resource_group.shop.name",
+        "azurerm_resource_group.shop"
+       ]
+      }
+     },
+     "schema_version": 0
+    }
+   ],
+   "variables": {
+    "cache": {
+     "default": true
+    },
+    "ssh_public_key": {
+     "default": "ssh-rsa <your public key>"
+    },
+    "web_servers": {
+     "default": 3
+    }
+   }
+  }
+ }
+}

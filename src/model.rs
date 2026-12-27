@@ -3,7 +3,9 @@
 //! Nothing in this module may hold a value that Terraform or Ansible marked
 //! sensitive. See `redact.rs` for what is allowed through.
 
+use crate::layers::{Wiring, cloud_name};
 use serde::Serialize;
+use std::collections::HashMap;
 
 /// What will happen to a thing when the plan runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Default)]
@@ -117,6 +119,12 @@ pub struct Host {
     pub change: Change,
     /// How the host was tied to the server, for the interface to show.
     pub matched_on: Option<String>,
+    /// The one copy it lives on, when that is certain.
+    #[serde(skip)]
+    pub at: Option<String>,
+    /// Logos of the programs the playbook names for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<String>,
     pub tasks: Vec<Task>,
 }
 
@@ -166,6 +174,18 @@ pub struct Node {
     /// servers is one box with two hosts.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hosts: Vec<Host>,
+    /// The picture for it, from the maker of the cloud where there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// The logo of the provider, when it has no picture for this very thing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badge: Option<String>,
+    /// What a person calls it, like `Application Load Balancer`.
+    pub what: String,
+    /// A small part, only shown when asked for.
+    pub minor: bool,
+    /// How far a visitor has come when they get here, for the order on a floor.
+    pub stage: u8,
 }
 
 impl Node {
@@ -184,8 +204,126 @@ impl Node {
             address: None,
             note: None,
             hosts: Vec::new(),
+            icon: None,
+            badge: None,
+            what: String::new(),
+            minor: false,
+            stage: kind.tier(),
         }
     }
+}
+
+/// What sort of floor it is, from the widest to the narrowest.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FloorKind {
+    Cloud,
+    Region,
+    /// A resource group or a namespace.
+    Group,
+    Network,
+    Zone,
+    Subnet,
+}
+
+/// The programs a list of tasks puts on a server, by their logos. A task that
+/// takes one away does not count.
+fn programs(tasks: &[Task]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in tasks {
+        let name = t.name.to_ascii_lowercase();
+        let mut words = name.split(|c: char| !c.is_ascii_alphanumeric());
+        if words.any(|w| {
+            matches!(
+                w,
+                "remove" | "uninstall" | "delete" | "stop" | "disable" | "purge"
+            )
+        }) {
+            continue;
+        }
+        for w in name.split_whitespace() {
+            if let Some(logo) = crate::icons::brand(w).filter(|l| !out.contains(l)) {
+                out.push(logo);
+            }
+        }
+    }
+    out.truncate(4);
+    out
+}
+
+/// Something other things stand on, like a network or a subnet.
+#[derive(Clone, Debug, Serialize)]
+pub struct Floor {
+    pub id: String,
+    pub name: String,
+    pub kind: FloorKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    pub provider: String,
+    pub resource_type: String,
+    /// The addresses in it, like `10.0.1.0/24`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Whether servers in it get an address the world can reach, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public: Option<bool>,
+    /// This folder uses it, and something else made it.
+    pub elsewhere: bool,
+    pub change: Change,
+    /// The box it belongs to, when Terraform makes it here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub block: Option<String>,
+}
+
+impl Floor {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, kind: FloorKind) -> Self {
+        Floor {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            parent: None,
+            provider: String::new(),
+            resource_type: String::new(),
+            detail: None,
+            icon: None,
+            public: None,
+            elsewhere: false,
+            change: Change::None,
+            block: None,
+        }
+    }
+}
+
+/// One thing standing on a floor. A block of four servers in two subnets is
+/// one node and stands in two places.
+#[derive(Clone, Debug, Serialize)]
+pub struct Spot {
+    pub id: String,
+    pub node: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub floor: Option<String>,
+    /// The subnets it is in, when it is in more than one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub across: Vec<String>,
+    pub name: String,
+    pub count: u32,
+    pub change: Change,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// The hosts of the inventory that are this very thing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
+}
+
+/// Traffic from one spot to another.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Flow {
+    pub from: String,
+    pub to: String,
+    /// Only worth showing when one of its ends is picked.
+    pub quiet: bool,
 }
 
 /// A line between two boxes.
@@ -222,6 +360,15 @@ pub struct Map {
     pub folder: String,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
+    /// The floors, the things on them and the traffic between those.
+    pub floors: Vec<Floor>,
+    pub spots: Vec<Spot>,
+    pub flows: Vec<Flow>,
+    #[serde(skip)]
+    pub wiring: Wiring,
+    /// Which of the examples this is, when it is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub example: Option<String>,
     pub summary: Summary,
     pub locks: Vec<Lock>,
     /// Anything Molda could not do, said plainly.
@@ -270,9 +417,12 @@ impl Map {
         // Nothing out of a vault gets onto the map.
         use crate::runner::vault::hide;
         for n in &mut self.nodes {
-            for t in n.hosts.iter_mut().flat_map(|h| &mut h.tasks) {
-                t.name = hide(&t.name);
-                t.why = t.why.as_deref().map(hide);
+            for h in &mut n.hosts {
+                for t in &mut h.tasks {
+                    t.name = hide(&t.name);
+                    t.why = t.why.as_deref().map(hide);
+                }
+                h.runs = programs(&h.tasks);
             }
         }
         for line in self.warnings.iter_mut().chain(&mut self.blocked) {
@@ -359,6 +509,161 @@ impl Map {
         self.locks = locks;
         self.nodes
             .sort_by(|a, b| a.tier.cmp(&b.tier).then_with(|| a.name.cmp(&b.name)));
+        self.stand();
+    }
+
+    /// Put every node on its floor, and draw the traffic between them.
+    fn stand(&mut self) {
+        /// More than this many of one block on one floor become one stack.
+        const APART: usize = 4;
+        let mut spots: Vec<Spot> = Vec::new();
+        // Where each copy ended up.
+        let mut at: HashMap<&str, usize> = HashMap::new();
+        for n in &self.nodes {
+            let is_floor = self
+                .floors
+                .iter()
+                .any(|f| f.block.as_deref() == Some(n.id.as_str()));
+            if is_floor {
+                continue;
+            }
+            if n.copies.is_empty() {
+                let floor =
+                    n.id.starts_with("host:")
+                        .then(|| "cloud:ansible".to_string());
+                spots.push(Spot {
+                    id: n.id.clone(),
+                    node: n.id.clone(),
+                    floor,
+                    across: Vec::new(),
+                    name: n.name.clone(),
+                    count: 1,
+                    change: n.change,
+                    address: n.address.clone(),
+                    hosts: n.hosts.iter().map(|h| h.name.clone()).collect(),
+                });
+                continue;
+            }
+            // Together when they stand together and the same happens to them.
+            let mut heaps: Vec<(Option<&String>, Change, Vec<&Copy>)> = Vec::new();
+            for c in &n.copies {
+                let floor = self.wiring.places.get(&c.at);
+                match heaps
+                    .iter_mut()
+                    .find(|(f, ch, _)| *f == floor && *ch == c.change)
+                {
+                    Some((_, _, list)) => list.push(c),
+                    None => heaps.push((floor, c.change, vec![c])),
+                }
+            }
+            for (floor, change, list) in heaps {
+                let sizes: Vec<&[&Copy]> = if list.len() <= APART {
+                    list.chunks(1).collect()
+                } else {
+                    vec![&list]
+                };
+                for part in sizes {
+                    for c in part {
+                        at.insert(&c.at, spots.len());
+                    }
+                    let one = part.len() == 1;
+                    let hosts = n
+                        .hosts
+                        .iter()
+                        .filter(|h| {
+                            n.copies.len() == 1
+                                || part.iter().any(|c| h.at.as_deref() == Some(c.at.as_str()))
+                        })
+                        .map(|h| h.name.clone())
+                        .collect();
+                    spots.push(Spot {
+                        id: part[0].at.clone(),
+                        node: n.id.clone(),
+                        floor: floor.cloned(),
+                        across: self
+                            .wiring
+                            .across
+                            .get(&part[0].at)
+                            .cloned()
+                            .unwrap_or_default(),
+                        name: match (one, n.copies.len()) {
+                            // A `count` of one is a switch, not a list.
+                            (true, 1) => part[0].name.trim_end_matches("[0]").to_string(),
+                            (true, _) => part[0].name.clone(),
+                            _ => n.name.clone(),
+                        },
+                        count: part.len() as u32,
+                        change,
+                        address: part[0].address.clone().filter(|_| one),
+                        hosts,
+                    });
+                }
+            }
+        }
+        let mut flows: Vec<Flow> = Vec::new();
+        for (from, to, quiet) in &self.wiring.flows {
+            let (Some(a), Some(b)) = (at.get(from.as_str()), at.get(to.as_str())) else {
+                continue;
+            };
+            let (from, to) = (&spots[*a].id, &spots[*b].id);
+            if from != to && !flows.iter().any(|f| f.from == *from && f.to == *to) {
+                flows.push(Flow {
+                    from: from.clone(),
+                    to: to.clone(),
+                    quiet: *quiet,
+                });
+            }
+        }
+        // Visitors come in where nothing on the map comes before.
+        if spots.iter().any(|s| s.id == "internet") {
+            let minor = |s: &Spot| self.node(&s.node).is_none_or(|n| n.minor);
+            let doors: Vec<String> = spots
+                .iter()
+                .filter(|s| {
+                    !minor(s)
+                        && self.node(&s.node).is_some_and(|n| {
+                            (n.tier == 1 || n.tier == 2) && !n.resource_type.contains("private")
+                        })
+                })
+                .filter(|s| {
+                    !flows.iter().any(|f| {
+                        f.to == s.id
+                            && !f.quiet
+                            && spots.iter().any(|o| o.id == f.from && !minor(o))
+                    })
+                })
+                .map(|s| s.id.clone())
+                .collect();
+            for to in doors {
+                flows.push(Flow {
+                    from: "internet".into(),
+                    to,
+                    quiet: false,
+                });
+            }
+        }
+        for f in &mut self.floors {
+            let copy = f.block.as_ref().and_then(|b| {
+                self.nodes
+                    .iter()
+                    .find(|n| n.id == *b)?
+                    .copies
+                    .iter()
+                    .find(|c| c.at == f.id)
+            });
+            f.change = copy.map_or(Change::None, |c| c.change);
+        }
+        if spots
+            .iter()
+            .any(|s| s.floor.as_deref() == Some("cloud:ansible"))
+            && !self.floors.iter().any(|f| f.id == "cloud:ansible")
+        {
+            let mut f = Floor::new("cloud:ansible", cloud_name("ansible"), FloorKind::Cloud);
+            f.provider = "ansible".into();
+            self.floors.push(f);
+        }
+        self.spots = spots;
+        self.flows = flows;
     }
 
     /// Something that has to be put right before anything may run.

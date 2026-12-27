@@ -1,0 +1,55 @@
+{
+  "plays": [
+    {
+      "play": {
+        "name": "servers"
+      },
+      "tasks": [
+        {
+          "task": {
+            "name": "install docker",
+            "action": "apt",
+            "id": "install docker"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": false,
+              "action": "apt"
+            },
+            "web-2": {
+              "changed": false,
+              "action": "apt"
+            }
+          }
+        },
+        {
+          "task": {
+            "name": "start traefik",
+            "action": "community.docker.docker_container",
+            "id": "start traefik"
+          },
+          "hosts": {
+            "web-1": {
+              "changed": true,
+              "action": "community.docker.docker_container"
+            },
+            "web-2": {
+              "changed": true,
+              "action": "community.docker.docker_container"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "web-1": {
+      "changed": 1,
+      "ok": 2
+    },
+    "web-2": {
+      "changed": 1,
+      "ok": 2
+    }
+  }
+}
